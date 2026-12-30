@@ -1,0 +1,3 @@
+# Written by `npm run openapi`; a test compares it with the server.
+openapi.json
+package-lock.json

@@ -10,6 +10,34 @@ REST API for the Velora cycling dashboard. Node + TypeScript + Fastify. Publishe
 
 ## Local setup
 
-Copy `.env.example` to `.env` and fill in the values. `.env` is git-ignored.
+Needs Node 26.
 
-The project is not scaffolded yet.
+```
+npm ci
+npm run dev
+```
+
+`npm run dev` serves `http://127.0.0.1:4681`, restarts on changes, and serves `../frontend/dist` if it has been built. It accepts connections from this computer only.
+
+Settings are optional: copy `.env.example` to `.env` to change one. `.env` is git-ignored. Warnings and errors are written to `velora.log` in the data folder.
+
+## Commands
+
+| Command             | What it does                                       |
+| ------------------- | -------------------------------------------------- |
+| `npm test`          | Runs the tests                                     |
+| `npm run lint`      | Code rules, including which layer may import which |
+| `npm run typecheck` | Type check                                         |
+| `npm run format`    | Formats the files (`format:check` only checks)     |
+| `npm run openapi`   | Writes `openapi.json` again after an API change    |
+
+## Folders
+
+| Path            | Holds                                          |
+| --------------- | ---------------------------------------------- |
+| `src/api`       | Routes, error answers and serving the frontend |
+| `src/storage`   | Reading and writing data                       |
+| `src/config.ts` | Settings and fixed numbers                     |
+| `openapi.json`  | The API contract the frontend builds against   |
+
+Node runs the TypeScript files directly; there is no build step.
