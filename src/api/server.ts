@@ -14,6 +14,8 @@ export interface ServerOptions {
 export async function buildServer({ frontendDir, logger }: ServerOptions) {
   const server = Fastify({
     logger: logger ?? false,
+    // Stopping must not wait for an open browser tab.
+    forceCloseConnections: true,
     // A broken address never reaches the error handler.
     frameworkErrors: (error, request, reply) => {
       request.log.info(error);

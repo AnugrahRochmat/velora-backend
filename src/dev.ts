@@ -10,11 +10,11 @@ import {
   loadEnvFile,
   readSettings,
 } from './config.ts';
-import { createDataFolder } from './storage/data-folder.ts';
+import { prepareDataFolder } from './storage/data-folder.ts';
 
 loadEnvFile();
 const { dataDir, logLevel } = readSettings(process.env, BACKEND_DIR);
-createDataFolder(dataDir);
+prepareDataFolder(dataDir, LOG_FILE_NAME);
 const logFile = path.join(dataDir, LOG_FILE_NAME);
 
 const server = await buildServer({
