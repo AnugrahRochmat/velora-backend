@@ -30,6 +30,12 @@ type Server = Awaited<ReturnType<typeof buildServer>>;
 
 /** Starts Velora, or says in the window why it cannot. */
 export async function startVelora(): Promise<void> {
+  // From the first moment: Ctrl+C is never a failure, so it must not end as one.
+  const started: { server?: Server } = {};
+  onStopRequest(async () => {
+    await started.server?.close();
+    process.exit(0);
+  });
   loadEnvFile();
   const settings = readSettings(process.env, BACKEND_DIR);
   if (!existsSync(path.join(FRONTEND_DIR, 'index.html'))) {
@@ -49,23 +55,23 @@ export async function startVelora(): Promise<void> {
     fail(cannotSaveFiles(settings.dataDir));
     return;
   }
-  await serve(settings, address);
+  started.server = await createServer(settings);
+  await serve(started.server, settings.port, address);
 }
 
-async function serve({ port, dataDir, logLevel }: Settings, address: string): Promise<void> {
-  const server = await buildServer({
+function createServer({ dataDir, logLevel }: Settings): Promise<Server> {
+  return buildServer({
     frontendDir: FRONTEND_DIR,
     logger: { level: logLevel, file: path.join(dataDir, LOG_FILE_NAME) },
   });
+}
+
+async function serve(server: Server, port: number, address: string): Promise<void> {
   if (!(await listen(server, port))) {
     // Another start or program took the address since it was asked.
     await leaveToOccupant(await findAtAddress(address, ASK_ADDRESS_TIMEOUT_MS), address);
     return;
   }
-  onStopRequest(async () => {
-    await server.close();
-    process.exit(0);
-  });
   console.log(running(address));
   openBrowser(address, (error) => {
     // The window already shows the address, so the user can still get there.

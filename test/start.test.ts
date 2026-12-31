@@ -93,6 +93,23 @@ describe('a second start', () => {
   });
 });
 
+describe('a stop before Velora is running', () => {
+  it('closes a second start at once, without a failure', async () => {
+    const copy = await makeVeloraCopy();
+    await startAndWaitUntilRunning(copy);
+    const second = startCopy(copy);
+    await vi.waitFor(() => {
+      expect(second.output.opened).toHaveLength(1);
+    }, WAIT);
+    const stoppedAt = Date.now();
+
+    second.child.send('SIGINT');
+
+    expect(await second.exitCode).toBe(0);
+    expect(Date.now() - stoppedAt).toBeLessThan(4000);
+  });
+});
+
 describe('a start that cannot work', () => {
   async function expectFailure(velora: ReturnType<typeof startCopy>, sentence: string) {
     expect(await velora.exitCode).toBe(1);
