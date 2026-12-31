@@ -34,6 +34,18 @@ describe('start window texts', () => {
     );
   });
 
+  it('says that unfinished code does not open the real rides', () => {
+    expect(texts.UNFINISHED_CODE).toBe(
+      "Velora didn't start: unfinished code is checked out, and your real rides are only opened with finished code.",
+    );
+  });
+
+  it('says that the data is newer than the code', () => {
+    expect(texts.NEWER_DATA).toBe(
+      "Velora couldn't start: its data was saved by a newer version. Update Velora, then try again.",
+    );
+  });
+
   it('says that Velora is not set up', () => {
     expect(texts.NOT_SET_UP).toBe(
       "Velora couldn't start: it isn't fully set up on this computer. Run the setup steps in the Velora README, then double-click Start Velora again.",

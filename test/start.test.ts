@@ -1,18 +1,19 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import { createServer as createSilentServer, type Server } from 'node:net';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import * as texts from '../src/logic/window-texts.js';
-import { makeVeloraCopy, startCopy, type VeloraCopy } from './velora-copy.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { makeRepository, makeVeloraCopy, startCopy, type VeloraCopy } from './velora-copy.ts';
 
 const WAIT = { timeout: 15_000, interval: 50 };
 // Real processes, and a second start waits 5 seconds by design.
 vi.setConfig({ testTimeout: 30_000 });
 
-async function startAndWaitUntilRunning(copy: VeloraCopy) {
-  const velora = startCopy(copy);
+async function startAndWaitUntilRunning(copy: VeloraCopy, args: string[] = []) {
+  const velora = startCopy(copy, {}, args);
   await vi.waitFor(() => {
     expect(velora.output.window).toContain('Ctrl+C.');
     expect(velora.output.opened).toHaveLength(1);
@@ -75,6 +76,74 @@ describe('a start that works', () => {
     expect(await velora.exitCode).toBe(1);
     expect(velora.output.errors).toContain('Invented crash');
     expect(velora.output.window + velora.output.errors).not.toContain("couldn't start");
+  });
+});
+
+const dataIn = (copy: VeloraCopy, folder: string) =>
+  existsSync(path.join(copy.root, folder, 'velora.db'));
+
+/** The copy with both its repositories, as the guard sees the real ones. */
+async function makeRepositories() {
+  const copy = await makeVeloraCopy();
+  const frontend = path.join(copy.root, 'frontend');
+  writeFileSync(path.join(frontend, 'README.md'), 'invented');
+  makeRepository(copy.backend);
+  makeRepository(frontend);
+  return copy;
+}
+
+describe('the data folder of a start', () => {
+  it('is the development one without the switch', async () => {
+    const copy = await makeVeloraCopy();
+
+    await startAndWaitUntilRunning(copy);
+
+    expect(dataIn(copy, 'data-dev')).toBe(true);
+    expect(existsSync(path.join(copy.root, 'data'))).toBe(false);
+  });
+
+  it('is the real one with the switch, when the code is finished', async () => {
+    const copy = await makeRepositories();
+
+    await startAndWaitUntilRunning(copy, ['--real-rides']);
+
+    expect(dataIn(copy, 'data')).toBe(true);
+    expect(existsSync(path.join(copy.root, 'data-dev'))).toBe(false);
+  });
+
+  it.each(['backend', 'frontend'])(
+    'is not opened with the switch while the %s has a changed file',
+    async (repository) => {
+      const copy = await makeRepositories();
+      writeFileSync(path.join(copy.root, repository, 'unfinished.txt'), '');
+
+      const velora = startCopy(copy, {}, ['--real-rides']);
+
+      expect(await velora.exitCode).toBe(1);
+      expect(velora.output.window).toContain(texts.UNFINISHED_CODE);
+      expect(existsSync(path.join(copy.root, 'data'))).toBe(false);
+    },
+  );
+
+  it('is not opened with the switch when the code cannot be checked', async () => {
+    const copy = await makeVeloraCopy();
+
+    const velora = startCopy(copy, {}, ['--real-rides']);
+
+    expect(await velora.exitCode).toBe(1);
+    expect(velora.output.window).toContain(texts.UNFINISHED_CODE);
+    expect(velora.output.errors).not.toBe('');
+  });
+
+  it('says that the data was saved by a newer version', async () => {
+    const copy = await makeVeloraCopy();
+    openDatabase(path.join(copy.root, 'data-dev'), ['SELECT 1', 'SELECT 1', 'SELECT 1']).close();
+
+    const velora = startCopy(copy);
+
+    expect(await velora.exitCode).toBe(1);
+    expect(velora.output.window).toContain(texts.NEWER_DATA);
+    expect(velora.output.opened).toStrictEqual([]);
   });
 });
 
@@ -141,7 +210,7 @@ describe('a start that cannot work', () => {
     const dataDir = path.join(copy.root, 'a-file');
     writeFileSync(dataDir, '');
 
-    await expectFailure(startCopy(copy, { DATA_DIR: dataDir }), texts.cannotSaveFiles(dataDir));
+    await expectFailure(startCopy(copy, { DEV_DATA_DIR: dataDir }), texts.cannotSaveFiles(dataDir));
   });
 
   it('says it is not set up when the built frontend is missing', async () => {
