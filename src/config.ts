@@ -5,6 +5,10 @@ export const HOST = '127.0.0.1';
 export const DEV_PORT = 4681;
 export const API_VERSION = '0.1.0';
 export const LOG_FILE_NAME = 'velora.log';
+// How long a start waits for whatever is at its address to answer.
+export const ASK_ADDRESS_TIMEOUT_MS = 3000;
+// AC-3: a second start closes its window by itself.
+export const ALREADY_RUNNING_CLOSE_MS = 5000;
 
 export const BACKEND_DIR = path.resolve(import.meta.dirname, '..');
 export const FRONTEND_DIR = path.resolve(BACKEND_DIR, '../frontend/dist');

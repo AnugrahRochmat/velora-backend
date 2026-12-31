@@ -10,7 +10,7 @@ REST API for the Velora cycling dashboard. Node + TypeScript + Fastify. Publishe
 
 ## Local setup
 
-Needs Node 26.
+Needs Node 26 or newer.
 
 ```
 npm ci
@@ -20,6 +20,16 @@ npm run dev
 `npm run dev` serves `http://127.0.0.1:4681`, restarts on changes, and serves `../frontend/dist` if it has been built. It accepts connections from this computer only.
 
 Settings are optional: copy `.env.example` to `.env` to change one. `.env` is git-ignored. Warnings and errors are written to `velora.log` in the data folder.
+
+## Full local run
+
+```
+npm ci                 # here and in ../frontend
+npm run build          # in ../frontend
+npm start              # here
+```
+
+`npm start` serves the built frontend at `http://127.0.0.1:4680` and opens the browser. Ctrl+C stops it. The double-click file Start Velora runs the same program, `src/launch.js`, which exits with a code other than 0 when something went wrong.
 
 ## Commands
 
@@ -37,7 +47,11 @@ Settings are optional: copy `.env.example` to `.env` to change one. `.env` is gi
 | --------------- | ---------------------------------------------- |
 | `src/api`       | Routes, error answers and serving the frontend |
 | `src/storage`   | Reading and writing data                       |
+| `src/logic`     | Rules and texts, as plain functions            |
+| `src/system`    | The address, the browser and stop signals      |
+| `src/start.ts`  | The steps of a start, in order                 |
+| `src/launch.js` | First file of `npm start`; checks Node         |
 | `src/config.ts` | Settings and fixed numbers                     |
 | `openapi.json`  | The API contract the frontend builds against   |
 
-Node runs the TypeScript files directly; there is no build step.
+Node runs the TypeScript files directly; there is no build step. `launch.js` and two files in `logic` are plain JavaScript, so that they also run on a Node that is too old.

@@ -8,6 +8,7 @@
     "node": ">=26"
   },
   "scripts": {
+    "start": "node src/launch.js",
     "dev": "node --watch src/dev.ts",
     "openapi": "node src/write-openapi.ts",
     "format": "prettier --write .",

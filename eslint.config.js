@@ -10,7 +10,7 @@ import tseslint from 'typescript-eslint';
  */
 function forbidImports(folder, patterns, reason) {
   return {
-    files: [`src/${folder}/**/*.ts`],
+    files: [`src/${folder}/**/*.{ts,js}`],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{ group: patterns, message: reason }] }],
     },
@@ -34,6 +34,13 @@ export default defineConfig(
       'max-params': ['error', 4],
       'max-lines': ['error', { max: 250, skipBlankLines: true, skipComments: true }],
       'max-lines-per-function': ['error', { max: 40, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  {
+    // The few plain JavaScript files run in Node.
+    files: ['**/*.js'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly', setImmediate: 'readonly' },
     },
   },
   {
