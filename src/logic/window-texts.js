@@ -12,6 +12,12 @@ export const NOT_SET_UP =
 export const UNEXPECTED_PROBLEM =
   "Velora couldn't start because of an unexpected problem. The details are below.";
 
+export const UNFINISHED_CODE =
+  "Velora didn't start: unfinished code is checked out, and your real rides are only opened with finished code.";
+
+export const NEWER_DATA =
+  "Velora couldn't start: its data was saved by a newer version. Update Velora, then try again.";
+
 /** @param {string} address */
 export function running(address) {
   return [

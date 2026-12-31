@@ -3,7 +3,9 @@ import path from 'node:path';
 
 export const HOST = '127.0.0.1';
 export const DEV_PORT = 4681;
-export const API_VERSION = '0.1.0';
+export const API_VERSION = '0.2.0';
+// 50 MB: the largest file an import takes.
+export const LARGEST_FILE_BYTES = 52_428_800;
 export const LOG_FILE_NAME = 'velora.log';
 // How long a start waits for whatever is at its address to answer.
 export const ASK_ADDRESS_TIMEOUT_MS = 3000;
@@ -16,6 +18,7 @@ export const FRONTEND_DIR = path.resolve(BACKEND_DIR, '../frontend/dist');
 const DEFAULT_PORT = 4680;
 // Seen from the backend folder: next to the Velora folder, outside all repos.
 const DEFAULT_DATA_DIR = '../../data';
+const DEFAULT_DEV_DATA_DIR = '../../data-dev';
 const DEFAULT_LOG_LEVEL = 'warn';
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
 const HIGHEST_PORT = 65_535;
@@ -34,16 +37,44 @@ export function loadEnvFile(): void {
   }
 }
 
-export function readSettings(env: NodeJS.ProcessEnv, backendDir: string): Settings {
+export interface StartMode {
+  /** `npm start`, as opposed to Start Velora. */
+  isDevelopment: boolean;
+  /** Only Start Velora passes this, and only finished code may use it. */
+  usesRealRides: boolean;
+}
+
+export function readStartMode(args: string[]): StartMode {
   return {
-    port: readPort(env['PORT']),
-    dataDir: path.resolve(backendDir, env['DATA_DIR'] || DEFAULT_DATA_DIR),
+    isDevelopment: args.includes('--development'),
+    usesRealRides: args.includes('--real-rides'),
+  };
+}
+
+export function readSettings(
+  env: NodeJS.ProcessEnv,
+  backendDir: string,
+  mode: StartMode,
+): Settings {
+  return {
+    port: readPort(env['PORT'], mode.isDevelopment ? DEV_PORT : DEFAULT_PORT),
+    dataDir: readDataDir(env, backendDir, mode.usesRealRides),
     logLevel: readLogLevel(env['LOG_LEVEL']),
   };
 }
 
-function readPort(value: string | undefined): number {
-  const port = Number(value || DEFAULT_PORT);
+function readDataDir(env: NodeJS.ProcessEnv, backendDir: string, usesRealRides: boolean): string {
+  const real = path.resolve(backendDir, env['DATA_DIR'] || DEFAULT_DATA_DIR);
+  const development = path.resolve(backendDir, env['DEV_DATA_DIR'] || DEFAULT_DEV_DATA_DIR);
+  // Windows does not tell capitals apart in a folder name.
+  if (real.toLowerCase() === development.toLowerCase()) {
+    throw new Error('DATA_DIR and DEV_DATA_DIR in .env must be two different folders.');
+  }
+  return usesRealRides ? real : development;
+}
+
+function readPort(value: string | undefined, defaultPort: number): number {
+  const port = Number(value || defaultPort);
   if (!Number.isInteger(port) || port < 1 || port > HIGHEST_PORT) {
     throw new Error(`PORT in .env must be a whole number from 1 to ${String(HIGHEST_PORT)}.`);
   }

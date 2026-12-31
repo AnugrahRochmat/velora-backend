@@ -4,6 +4,8 @@ import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
 import { buildServer } from '../src/api/server.ts';
+import { openDatabase } from '../src/storage/database.ts';
+import { createRideStore } from '../src/storage/rides.ts';
 
 export const START_PAGE = '<!doctype html><title>Invented start page</title>';
 
@@ -11,7 +13,7 @@ export const START_PAGE = '<!doctype html><title>Invented start page</title>';
 export function makeTemporaryFolder(): string {
   const folder = mkdtempSync(path.join(tmpdir(), 'velora-test-'));
   onTestFinished(() => {
-    rmSync(folder, { recursive: true, force: true });
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
   });
   return folder;
 }
@@ -23,8 +25,18 @@ export function writeInventedFrontend(folder: string): void {
   writeFileSync(path.join(folder, 'assets', 'app.js'), 'export {};');
 }
 
-export async function startTestServer(frontendDir: string) {
-  const server = await buildServer({ frontendDir, logger: false });
-  onTestFinished(() => server.close());
+/** A server with its own data folder. Port 80 is what `inject` names by itself. */
+export async function startTestServer(
+  frontendDir: string,
+  dataDir = makeTemporaryFolder(),
+  port = 80,
+) {
+  const database = openDatabase(dataDir);
+  const rideStore = createRideStore(database, dataDir);
+  const server = await buildServer({ frontendDir, logger: false, port, rideStore });
+  onTestFinished(async () => {
+    await server.close();
+    database.close();
+  });
   return server;
 }

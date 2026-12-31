@@ -1,5 +1,5 @@
-import { fork } from 'node:child_process';
-import { cpSync, mkdirSync, symlinkSync } from 'node:fs';
+import { execFileSync, fork } from 'node:child_process';
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -34,6 +34,7 @@ export async function makeVeloraCopy({ hasPackages = true, hasFrontend = true } 
   const env: Record<string, string> = {
     PORT: String(port),
     DATA_DIR: path.join(root, 'data'),
+    DEV_DATA_DIR: path.join(root, 'data-dev'),
     LOG_LEVEL: 'warn',
   };
   return { root, backend, port, env, address: `http://127.0.0.1:${String(port)}` };
@@ -42,8 +43,8 @@ export async function makeVeloraCopy({ hasPackages = true, hasFrontend = true } 
 export type VeloraCopy = Awaited<ReturnType<typeof makeVeloraCopy>>;
 
 /** Starts the copy as a real process, from a folder that has nothing to do with it. */
-export function startCopy(copy: VeloraCopy, env: Record<string, string> = {}) {
-  const child = fork(path.join(copy.backend, 'src', 'launch.js'), [], {
+export function startCopy(copy: VeloraCopy, env: Record<string, string> = {}, args: string[] = []) {
+  const child = fork(path.join(copy.backend, 'src', 'launch.js'), args, {
     cwd: makeTemporaryFolder(),
     env: { ...process.env, ...copy.env, ...env },
     execArgv: ['--import', outsideWorld],
@@ -59,6 +60,18 @@ export function startCopy(copy: VeloraCopy, env: Record<string, string> = {}) {
     await exitCode;
   });
   return { child, output, exitCode };
+}
+
+/** Makes the folder a repository on `develop` with everything in it committed. */
+export function makeRepository(folder: string): void {
+  writeFileSync(path.join(folder, '.gitignore'), 'node_modules\ndist\n');
+  const git = (...args: string[]) => {
+    const identity = ['-c', 'user.name=Invented', '-c', 'user.email=invented@example.com'];
+    execFileSync('git', ['-C', folder, ...identity, ...args], { stdio: 'ignore' });
+  };
+  git('init', '--initial-branch=develop');
+  git('add', '.');
+  git('commit', '--no-gpg-sign', '-m', 'Invented');
 }
 
 export async function findFreePort(): Promise<number> {
