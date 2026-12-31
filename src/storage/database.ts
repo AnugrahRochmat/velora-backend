@@ -8,7 +8,7 @@ export const DATABASE_FILE_NAME = 'velora.db';
  * One step per schema version, oldest first. A released step never changes:
  * a change to the schema is a new step.
  */
-const SCHEMA_STEPS = [
+export const SCHEMA_STEPS = [
   `CREATE TABLE rides (
     id INTEGER PRIMARY KEY,
     started_at TEXT NOT NULL UNIQUE,
@@ -34,6 +34,12 @@ const SCHEMA_STEPS = [
     cadence_rpm INTEGER
   );
   CREATE INDEX readings_of_ride ON readings (ride_id);`,
+  // At most one row: the last ended import.
+  `CREATE TABLE import_result (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    import_json TEXT NOT NULL,
+    is_seen INTEGER NOT NULL
+  );`,
 ];
 
 export class DataTooNewError extends Error {

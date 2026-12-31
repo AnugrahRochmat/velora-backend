@@ -4,7 +4,8 @@ import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 import type { Ride } from '../src/logic/ride.ts';
-import { DataTooNewError, openDatabase } from '../src/storage/database.ts';
+import { DataTooNewError, openDatabase, SCHEMA_STEPS } from '../src/storage/database.ts';
+import { createResultStore } from '../src/storage/import-result.ts';
 import { createRideStore } from '../src/storage/rides.ts';
 import { makeTemporaryFolder } from './helpers.ts';
 
@@ -110,6 +111,51 @@ describe('saved rides', () => {
     }).toThrow();
 
     expect(store.countRides()).toBe(0);
+  });
+});
+
+describe('the kept import result', () => {
+  const result = {
+    import: {
+      id: 'invented',
+      status: 'stopped' as const,
+      totalFiles: 2,
+      folderCount: 0,
+      filesRead: 1,
+      currentFileName: null,
+      addedCount: 1,
+      newestAdded: [{ startedAt: '2020-01-01T06:00:00Z', distanceKm: 20.5 }],
+      skipped: { duplicates: 0, tooShort: 0 },
+      failed: [],
+    },
+    isSeen: false,
+  };
+
+  it('is at most one, is there after a restart, and can be deleted', () => {
+    const dataDir = makeTemporaryFolder();
+    const first = open(dataDir);
+    createResultStore(first).saveResult(result);
+    createResultStore(first).saveResult({ ...result, isSeen: true });
+    first.close();
+
+    const store = createResultStore(open(dataDir));
+
+    expect(store.savedResult()).toStrictEqual({ ...result, isSeen: true });
+    store.deleteResult();
+    expect(store.savedResult()).toBeUndefined();
+  });
+
+  it('gets its table when the first version is upgraded, and the rides stay', () => {
+    const dataDir = makeTemporaryFolder();
+    const before = open(dataDir, SCHEMA_STEPS.slice(0, 1));
+    createRideStore(before, dataDir).saveRide(ride, Buffer.from('original'), 'a.fit');
+    before.close();
+
+    const database = open(dataDir);
+
+    expect(createRideStore(database, dataDir).countRides()).toBe(1);
+    expect(createResultStore(database).savedResult()).toBeUndefined();
+    expect(existsSync(path.join(dataDir, 'velora-before-v2.db'))).toBe(true);
   });
 });
 

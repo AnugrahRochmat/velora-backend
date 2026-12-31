@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import type { Import } from '../src/logic/import-session.ts';
+import type { Import } from '../src/logic/import.ts';
 import { everySecond, makeFitFile, START } from './fit-files.ts';
 import { makeTemporaryFolder, startTestServer } from './helpers.ts';
 

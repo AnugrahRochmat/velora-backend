@@ -7,6 +7,10 @@ export const API_VERSION = '0.2.0';
 // 50 MB: the largest file an import takes.
 export const LARGEST_FILE_BYTES = 52_428_800;
 export const LOG_FILE_NAME = 'velora.log';
+// AC-13 gives 10 s to notice a closed tab. Its connection may break and come back within this.
+export const ABANDONED_IMPORT_MS = 6000;
+// How soon the browser is told to reconnect, well within the time above.
+export const RECONNECT_AFTER_MS = 1000;
 // How long a start waits for whatever is at its address to answer.
 export const ASK_ADDRESS_TIMEOUT_MS = 3000;
 // AC-3: a second start closes its window by itself.

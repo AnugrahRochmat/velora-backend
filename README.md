@@ -23,7 +23,7 @@ Settings are optional: copy `.env.example` to `.env` to change one. `.env` is gi
 
 ## Data folders
 
-The data folder holds the database (`velora.db`), the original ride files (`originals/`) and `velora.log`.
+The data folder holds the database (`velora.db`: the rides and the result of the last import), the original ride files (`originals/`) and `velora.log`.
 
 | How Velora runs                  | Data folder                       | Port |
 | -------------------------------- | --------------------------------- | ---- |

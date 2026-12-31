@@ -1,43 +1,18 @@
-// The one import of the moment: its states and counts. It lives in memory only.
+// The one import of the moment: what each step of the importing tab does to it.
+// While it runs it lives in memory only.
+import { ImportRefused } from './import-refused.ts';
+import { countFile, isUnderWay, type Import, type ImportState, type Outcome } from './import.ts';
+import { createLatestImport, type ResultStore } from './latest-import.ts';
 import { readRide } from './read-fit-file.ts';
 import type { Ride } from './ride.ts';
+import { createTabWatch, type EndConnection } from './tab-watch.ts';
 
-/** How many added rides a result names. */
-const NAMED_RIDES = 5;
-
-/** What an import needs from storage. */
+/** What an import needs from storage for its rides. */
 export interface RideStore {
   countRides(): number;
   hasRideStartingAt(startedAt: string): boolean;
   /** Keeps the original file and the ride, or throws and saves no ride. */
   saveRide(ride: Ride, original: Buffer, sourceFileName: string): void;
-}
-
-/** Why a file is not imported: one for each row of the Requirement's table. */
-export const FAILURE_REASONS = [
-  'not_fit',
-  'cut_short',
-  'unreadable',
-  'no_ride',
-  'not_a_ride',
-  'unreachable',
-  'not_saved',
-] as const;
-
-export const IMPORT_STATUSES = ['looking', 'running', 'finished', 'stopped'] as const;
-
-export interface Import {
-  id: string;
-  status: (typeof IMPORT_STATUSES)[number];
-  totalFiles: number | null;
-  folderCount: number | null;
-  filesRead: number;
-  currentFileName: string | null;
-  addedCount: number;
-  newestAdded: { startedAt: string; distanceKm: number }[];
-  skipped: { duplicates: number; tooShort: number };
-  failed: { name: string; reason: (typeof FAILURE_REASONS)[number] }[];
-  ridesInVelora: number;
 }
 
 export interface FoundFiles {
@@ -53,69 +28,83 @@ export interface SentFile {
   bytes: Buffer;
 }
 
-export type Refusal = 'unknown' | 'already_running' | 'ended' | 'not_listed' | 'already_listed';
-
-const REFUSALS: Record<Refusal, string> = {
-  unknown: 'Velora does not know this import.',
-  already_running: 'An import is already running.',
-  ended: 'This import has ended.',
-  not_listed: 'The files of this import are not listed yet.',
-  already_listed: 'The files of this import are already listed.',
-};
-
-export class ImportRefused extends Error {
-  readonly refusal: Refusal;
-
-  constructor(refusal: Refusal) {
-    super(REFUSALS[refusal]);
-    this.refusal = refusal;
-  }
-}
-
 /** Told about a file that did not go in, so that the reason can be logged. */
 export type ProblemReport = (error: unknown, fileName: string) => void;
 
-type State = Omit<Import, 'ridesInVelora'>;
+export interface ImportSessionNeeds {
+  rides: RideStore;
+  results: ResultStore;
+  /** How long an import runs without its tab's connection before it is ended. */
+  abandonAfterMs: number;
+  onProblem: (error: unknown) => void;
+}
 
 export type ImportSession = ReturnType<typeof createImportSession>;
 
-export function createImportSession(store: RideStore) {
-  let current: State | undefined;
-  const find = (id: string): State => known(current, id);
-  const view = (state: State): Import =>
-    structuredClone({ ...state, ridesInVelora: store.countRides() });
+export function createImportSession(needs: ImportSessionNeeds) {
+  const { rides, results, abandonAfterMs, onProblem } = needs;
+  const latest = createLatestImport({ results, onProblem, countRides: () => rides.countRides() });
+  const { tab, settle } = createEnding(latest, abandonAfterMs);
 
   return {
     start(): Import {
-      if (current && isUnderWay(current)) {
-        throw new ImportRefused('already_running');
-      }
-      current = newImport();
-      return view(current);
+      const state = latest.startNew();
+      tab.expectTab();
+      return latest.view(state);
     },
 
     found(id: string, files: FoundFiles): Import {
-      const state = find(id);
+      const state = latest.find(id);
       listFiles(state, files);
-      return view(state);
+      settle(state);
+      return latest.view(state);
     },
 
     async importFile(id: string, file: SentFile, report: ProblemReport): Promise<Import> {
-      checkRunning(find(id));
+      checkRunning(latest.find(id));
       const ride = await tryToRead(file, report);
       // Asked again: reading takes a moment, in which the import can change.
-      const state = find(id);
+      const state = latest.find(id);
       checkRunning(state);
-      if (ride) {
-        count(state, ride, file.name, keep(store, ride, file, report));
-      } else {
-        state.failed.push({ name: file.name, reason: 'unreadable' });
-      }
-      state.filesRead += 1;
-      moveOn(state, file.nextName);
-      return view(state);
+      addFile(rides, state, { file, ride, report });
+      settle(state);
+      return latest.view(state);
+    },
+
+    /** Returns what to call when the connection breaks, or nothing if not running. */
+    connect(id: string, end: EndConnection): (() => void) | undefined {
+      return latest.underWay()?.id === id ? tab.connect(end) : undefined;
+    },
+
+    current: (): Import | null => latest.current(),
+    get: (id: string): Import => latest.view(latest.find(id)),
+    seen: (id: string): Import => latest.seen(id),
+
+    /** Velora is stopping: that ends no import (AC-4). */
+    close(): void {
+      tab.release();
     },
   };
+}
+
+/** An import ends with its last file, or when its tab is gone. */
+function createEnding(latest: ReturnType<typeof createLatestImport>, abandonAfterMs: number) {
+  const tab = createTabWatch(abandonAfterMs, () => {
+    // AC-13. What the import added stays.
+    const state = latest.underWay();
+    if (state) {
+      state.status = 'stopped';
+      state.currentFileName = null;
+      settle(state);
+    }
+  });
+  const settle = (state: ImportState): void => {
+    if (!isUnderWay(state)) {
+      tab.release();
+      latest.keepEnded(state);
+    }
+  };
+  return { tab, settle };
 }
 
 async function tryToRead(file: SentFile, report: ProblemReport): Promise<Ride | undefined> {
@@ -127,14 +116,7 @@ async function tryToRead(file: SentFile, report: ProblemReport): Promise<Ride | 
   }
 }
 
-function known(current: State | undefined, id: string): State {
-  if (current?.id !== id) {
-    throw new ImportRefused('unknown');
-  }
-  return current;
-}
-
-function listFiles(state: State, files: FoundFiles): void {
+function listFiles(state: ImportState, files: FoundFiles): void {
   if (state.status !== 'looking') {
     throw new ImportRefused(state.status === 'running' ? 'already_listed' : 'ended');
   }
@@ -143,38 +125,35 @@ function listFiles(state: State, files: FoundFiles): void {
   moveOn(state, files.totalFiles > 0 ? (files.firstName ?? '') : undefined);
 }
 
-function newImport(): State {
-  return {
-    id: crypto.randomUUID(),
-    status: 'looking',
-    totalFiles: null,
-    folderCount: null,
-    filesRead: 0,
-    currentFileName: null,
-    addedCount: 0,
-    newestAdded: [],
-    skipped: { duplicates: 0, tooShort: 0 },
-    failed: [],
-  };
-}
-
-function isUnderWay({ status }: State): boolean {
-  return status === 'looking' || status === 'running';
-}
-
-function checkRunning(state: State): void {
+function checkRunning(state: ImportState): void {
   if (state.status !== 'running') {
     throw new ImportRefused(state.status === 'looking' ? 'not_listed' : 'ended');
   }
 }
 
+interface ReadFile {
+  file: SentFile;
+  /** Nothing when the file could not be read. */
+  ride: Ride | undefined;
+  report: ProblemReport;
+}
+
+/** Saves and counts the file, then goes on to the next. */
+function addFile(rides: RideStore, state: ImportState, { file, ride, report }: ReadFile): void {
+  if (ride) {
+    countFile(state, ride, file.name, keep(rides, ride, file, report));
+  } else {
+    state.failed.push({ name: file.name, reason: 'unreadable' });
+  }
+  state.filesRead += 1;
+  moveOn(state, file.nextName);
+}
+
 /** To the next file, or to the end when there is none. */
-function moveOn(state: State, nextName: string | undefined): void {
+function moveOn(state: ImportState, nextName: string | undefined): void {
   state.status = nextName === undefined ? 'finished' : 'running';
   state.currentFileName = nextName ?? null;
 }
-
-type Outcome = 'added' | 'duplicate' | 'not_saved';
 
 function keep(store: RideStore, ride: Ride, file: SentFile, report: ProblemReport): Outcome {
   try {
@@ -187,19 +166,5 @@ function keep(store: RideStore, ride: Ride, file: SentFile, report: ProblemRepor
   } catch (error) {
     report(error, file.name);
     return 'not_saved';
-  }
-}
-
-function count(state: State, ride: Ride, fileName: string, outcome: Outcome): void {
-  if (outcome === 'duplicate') {
-    state.skipped.duplicates += 1;
-  } else if (outcome === 'not_saved') {
-    state.failed.push({ name: fileName, reason: 'not_saved' });
-  } else {
-    state.addedCount += 1;
-    const { startedAt, distanceKm } = ride;
-    state.newestAdded = [...state.newestAdded, { startedAt, distanceKm }]
-      .sort((first, second) => second.startedAt.localeCompare(first.startedAt))
-      .slice(0, NAMED_RIDES);
   }
 }

@@ -3,9 +3,17 @@ import type {
   FastifyPluginCallbackTypebox,
 } from '@fastify/type-provider-typebox';
 
-import { LARGEST_FILE_BYTES } from '../config.ts';
+import { LARGEST_FILE_BYTES, RECONNECT_AFTER_MS } from '../config.ts';
 import type { ImportSession } from '../logic/import-session.ts';
-import { foundFilesSchema, importFileSchema, startImportSchema } from './import-schemas.ts';
+import {
+  connectionSchema,
+  currentImportSchema,
+  foundFilesSchema,
+  getImportSchema,
+  importFileSchema,
+  seenImportSchema,
+  startImportSchema,
+} from './import-schemas.ts';
 
 export const importRoutes: FastifyPluginAsyncTypebox<{ session: ImportSession }> = async (
   server,
@@ -19,8 +27,56 @@ export const importRoutes: FastifyPluginAsyncTypebox<{ session: ImportSession }>
     void reply.send({ import: session.found(request.params.id, request.body) });
   });
 
+  await server.register(resultRoutes, { session });
+  await server.register(connectionRoute, { session });
   // Its own scope, so that this route takes bytes and nothing else.
   await server.register(importFileRoute, { session });
+};
+
+const resultRoutes: FastifyPluginCallbackTypebox<{ session: ImportSession }> = (
+  server,
+  { session },
+  registered,
+) => {
+  server.get('/api/imports/current', { schema: currentImportSchema }, (_request, reply) => {
+    void reply.send({ import: session.current() });
+  });
+
+  server.get('/api/imports/:id', { schema: getImportSchema }, (request, reply) => {
+    void reply.send({ import: session.get(request.params.id) });
+  });
+
+  server.post('/api/imports/:id/seen', { schema: seenImportSchema }, (request, reply) => {
+    void reply.send({ import: session.seen(request.params.id) });
+  });
+  registered();
+};
+
+const connectionRoute: FastifyPluginCallbackTypebox<{ session: ImportSession }> = (
+  server,
+  { session },
+  registered,
+) => {
+  const options = { schema: connectionSchema, exposeHeadRoute: false };
+  server.get('/api/imports/:id/connection', options, (request, reply) => {
+    const disconnect = session.connect(request.params.id, () => reply.raw.end());
+    if (!disconnect) {
+      // 204 tells the browser not to reconnect.
+      void reply.code(204).send(null);
+      return;
+    }
+    // The answer stays open, so Fastify must not finish it.
+    void reply.hijack();
+    if (reply.raw.destroyed) {
+      // The tab left before its connection could be watched.
+      disconnect();
+      return;
+    }
+    reply.raw.on('close', disconnect);
+    reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+    reply.raw.write(`retry: ${String(RECONNECT_AFTER_MS)}\n\n`);
+  });
+  registered();
 };
 
 const importFileRoute: FastifyPluginCallbackTypebox<{ session: ImportSession }> = (

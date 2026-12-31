@@ -4,6 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { buildServer } from './api/server.ts';
 import {
+  ABANDONED_IMPORT_MS,
   ALREADY_RUNNING_CLOSE_MS,
   ASK_ADDRESS_TIMEOUT_MS,
   BACKEND_DIR,
@@ -27,6 +28,7 @@ import {
 } from './logic/window-texts.js';
 import { prepareDataFolder } from './storage/data-folder.ts';
 import { DataTooNewError, openDatabase, type VeloraDatabase } from './storage/database.ts';
+import { createResultStore } from './storage/import-result.ts';
 import { createRideStore } from './storage/rides.ts';
 import { findAtAddress, type Occupant } from './system/address.ts';
 import { openBrowser } from './system/browser.ts';
@@ -110,6 +112,8 @@ function createServer(
     logger: { level: logLevel, file: path.join(dataDir, LOG_FILE_NAME) },
     port,
     rideStore: createRideStore(database, dataDir),
+    resultStore: createResultStore(database),
+    abandonAfterMs: ABANDONED_IMPORT_MS,
   });
 }
 
