@@ -4,7 +4,9 @@ import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
 import { buildServer } from '../src/api/server.ts';
+import { ABANDONED_IMPORT_MS } from '../src/config.ts';
 import { openDatabase } from '../src/storage/database.ts';
+import { createResultStore } from '../src/storage/import-result.ts';
 import { createRideStore } from '../src/storage/rides.ts';
 
 export const START_PAGE = '<!doctype html><title>Invented start page</title>';
@@ -30,10 +32,18 @@ export async function startTestServer(
   frontendDir: string,
   dataDir = makeTemporaryFolder(),
   port = 80,
+  abandonAfterMs = ABANDONED_IMPORT_MS,
 ) {
   const database = openDatabase(dataDir);
   const rideStore = createRideStore(database, dataDir);
-  const server = await buildServer({ frontendDir, logger: false, port, rideStore });
+  const server = await buildServer({
+    frontendDir,
+    logger: false,
+    port,
+    rideStore,
+    resultStore: createResultStore(database),
+    abandonAfterMs,
+  });
   onTestFinished(async () => {
     await server.close();
     database.close();

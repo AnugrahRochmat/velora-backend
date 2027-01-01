@@ -6,9 +6,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { BACKEND_DIR } from './config.ts';
+import { ABANDONED_IMPORT_MS, BACKEND_DIR } from './config.ts';
 import { createImportSession } from './logic/import-session.ts';
 import { openDatabase, type VeloraDatabase } from './storage/database.ts';
+import { createResultStore } from './storage/import-result.ts';
 import { createRideStore } from './storage/rides.ts';
 
 const SAMPLES_DIR = path.resolve(BACKEND_DIR, process.env['SAMPLES_DIR'] || '../../samples');
@@ -106,8 +107,17 @@ async function checkSamples(dataDir: string): Promise<boolean> {
     return false;
   }
   const database = openDatabase(dataDir);
-  const session = createImportSession(createRideStore(database, dataDir));
+  const session = createImportSession({
+    rides: createRideStore(database, dataDir),
+    results: createResultStore(database),
+    abandonAfterMs: ABANDONED_IMPORT_MS,
+    onProblem: (error) => {
+      console.log(error instanceof Error ? error.name : 'The result could not be saved.');
+    },
+  });
   const { id } = session.start();
+  // This check stands in for the tab, so that the import is not taken for abandoned.
+  session.connect(id, () => undefined);
   session.found(id, { totalFiles: names.length, folderCount: 0 });
   let failures = 0;
   for (const [index, name] of names.entries()) {

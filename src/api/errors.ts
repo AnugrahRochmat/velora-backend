@@ -1,6 +1,6 @@
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 
-import { ImportRefused } from '../logic/import-session.ts';
+import { ImportRefused } from '../logic/import-refused.ts';
 
 const NOT_FOUND = 'Not found.';
 const BAD_REQUEST = 'Velora could not read this request.';

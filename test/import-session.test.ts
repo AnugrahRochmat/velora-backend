@@ -5,6 +5,7 @@ import {
   type ProblemReport,
   type RideStore,
 } from '../src/logic/import-session.ts';
+import { memoryResults } from './memory-results.ts';
 import { makeFitFile, START, type InventedRide } from './fit-files.ts';
 
 function memoryStore(): RideStore & { startTimes: string[] } {
@@ -26,8 +27,18 @@ const noProblem: ProblemReport = () => {
   throw new Error('No problem was expected.');
 };
 
+const newSession = (rides: RideStore = memoryStore()) =>
+  createImportSession({
+    rides,
+    results: memoryResults(),
+    abandonAfterMs: 6000,
+    onProblem: () => {
+      throw new Error('No problem was expected.');
+    },
+  });
+
 function startedImport(totalFiles: number, store: RideStore = memoryStore()) {
-  const session = createImportSession(store);
+  const session = newSession(store);
   const { id } = session.start();
   session.found(id, { totalFiles, folderCount: 0, firstName: 'first.fit' });
   const send = (name: string, bytes: Buffer, nextName?: string, onProblem = noProblem) =>
@@ -37,7 +48,7 @@ function startedImport(totalFiles: number, store: RideStore = memoryStore()) {
 
 describe('an import', () => {
   it('starts by looking for files, without totals', () => {
-    const view = createImportSession(memoryStore()).start();
+    const view = newSession().start();
 
     expect(view).toMatchObject({
       status: 'looking',
@@ -54,7 +65,7 @@ describe('an import', () => {
   });
 
   it('runs once the files are found', () => {
-    const session = createImportSession(memoryStore());
+    const session = newSession();
     const { id } = session.start();
 
     const view = session.found(id, { totalFiles: 2, folderCount: 1, firstName: 'a.fit' });
@@ -68,7 +79,7 @@ describe('an import', () => {
   });
 
   it('ends at once when no file is found', () => {
-    const session = createImportSession(memoryStore());
+    const session = newSession();
     const { id } = session.start();
 
     const view = session.found(id, { totalFiles: 0, folderCount: 1 });
@@ -151,14 +162,14 @@ describe('an import', () => {
 
 describe('what an import refuses', () => {
   it('a second import while one runs', () => {
-    const session = createImportSession(memoryStore());
+    const session = newSession();
     session.start();
 
     expect(() => session.start()).toThrow('already running');
   });
 
   it('nothing once the earlier one has ended, and forgets that one', () => {
-    const session = createImportSession(memoryStore());
+    const session = newSession();
     const { id } = session.start();
     session.found(id, { totalFiles: 0, folderCount: 1 });
 
@@ -169,7 +180,7 @@ describe('what an import refuses', () => {
   });
 
   it('an import it does not know', async () => {
-    const session = createImportSession(memoryStore());
+    const session = newSession();
 
     await expect(
       session.importFile('unknown', { name: 'a.fit', bytes: file() }, noProblem),
@@ -177,7 +188,7 @@ describe('what an import refuses', () => {
   });
 
   it('a file before the files are found', async () => {
-    const session = createImportSession(memoryStore());
+    const session = newSession();
     const { id } = session.start();
 
     await expect(

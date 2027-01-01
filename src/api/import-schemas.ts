@@ -1,6 +1,6 @@
 import { Type } from 'typebox';
 
-import { FAILURE_REASONS, IMPORT_STATUSES, type Import } from '../logic/import-session.ts';
+import { FAILURE_REASONS, IMPORT_STATUSES, type Import } from '../logic/import.ts';
 
 const count = () => Type.Integer({ minimum: 0 });
 const orNull = <T extends Type.TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
@@ -39,11 +39,9 @@ export const errorSchema = Type.Object(
 
 const errorAnswer = (description: string) =>
   Type.Unsafe<{ message: string }>({ $ref: 'Error#', description });
+const importRef = () => Type.Unsafe<Import>({ $ref: 'Import#' });
 const importAnswer = (description: string) =>
-  Type.Object(
-    { import: Type.Unsafe<Import>({ $ref: 'Import#' }) },
-    { description, additionalProperties: false },
-  );
+  Type.Object({ import: importRef() }, { description, additionalProperties: false });
 
 const BAD_REQUEST = errorAnswer('Velora could not read the request.');
 const UNKNOWN = errorAnswer('Velora does not know this import.');
@@ -97,5 +95,53 @@ export const importFileSchema = {
     404: UNKNOWN,
     409: errorAnswer('The import is not running.'),
     413: errorAnswer('The file is larger than 50 MB.'),
+  },
+};
+
+export const currentImportSchema = {
+  operationId: 'getCurrentImport',
+  summary: 'What the panel should show',
+  description: 'The running import, or an ended one that has not been seen yet, else null.',
+  response: {
+    200: Type.Object(
+      { import: orNull(importRef()) },
+      { description: 'That import, or null.', additionalProperties: false },
+    ),
+  },
+};
+
+export const getImportSchema = {
+  operationId: 'getImport',
+  summary: 'One import, seen or not',
+  params,
+  response: {
+    200: importAnswer('The import.'),
+    404: errorAnswer('Velora does not know this import, or a newer one replaced it.'),
+  },
+};
+
+export const seenImportSchema = {
+  operationId: 'markImportSeen',
+  summary: 'The result has been shown',
+  description: 'No body. For an import that is still running nothing changes.',
+  params,
+  response: {
+    200: importAnswer('The import.'),
+    404: UNKNOWN,
+  },
+};
+
+export const connectionSchema = {
+  operationId: 'openImportConnection',
+  summary: 'Held open by the importing tab',
+  description:
+    'Server-sent events, without any event: an open connection says that the tab is there. Velora closes it when the import ends. An import without a connection for 6 seconds, from its start or after a break, is stopped.',
+  params,
+  response: {
+    200: {
+      description: 'Open until the import ends.',
+      content: { 'text/event-stream': { schema: Type.String() } },
+    },
+    204: Type.Null({ description: 'The import is not running.' }),
   },
 };

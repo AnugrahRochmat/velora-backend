@@ -2,6 +2,7 @@ import path from 'node:path';
 
 import { buildServer } from './api/server.ts';
 import {
+  ABANDONED_IMPORT_MS,
   BACKEND_DIR,
   DEV_PORT,
   FRONTEND_DIR,
@@ -13,6 +14,7 @@ import {
 } from './config.ts';
 import { prepareDataFolder } from './storage/data-folder.ts';
 import { openDatabase } from './storage/database.ts';
+import { createResultStore } from './storage/import-result.ts';
 import { createRideStore } from './storage/rides.ts';
 
 loadEnvFile();
@@ -22,12 +24,15 @@ const { dataDir, logLevel } = readSettings(process.env, BACKEND_DIR, mode);
 prepareDataFolder(dataDir, LOG_FILE_NAME);
 const logFile = path.join(dataDir, LOG_FILE_NAME);
 
+const database = openDatabase(dataDir);
 const server = await buildServer({
   frontendDir: FRONTEND_DIR,
   logger: { level: logLevel, file: logFile },
   // The development port is fixed, because the frontend's dev server forwards to it.
   port: DEV_PORT,
-  rideStore: createRideStore(openDatabase(dataDir), dataDir),
+  rideStore: createRideStore(database, dataDir),
+  resultStore: createResultStore(database),
+  abandonAfterMs: ABANDONED_IMPORT_MS,
 });
 await server.listen({ host: HOST, port: DEV_PORT });
 console.log(`Velora backend (development): http://${HOST}:${String(DEV_PORT)}`);
