@@ -25,14 +25,14 @@ Settings are optional: copy `.env.example` to `.env` to change one. `.env` is gi
 
 The data folder holds the database (`velora.db`: the rides and the result of the last import), the original ride files (`originals/`) and `velora.log`.
 
-| How Velora runs                  | Data folder                       | Port |
-| -------------------------------- | --------------------------------- | ---- |
-| `npm run dev`                    | `DEV_DATA_DIR` (`../../data-dev`) | 4681 |
-| `npm start`                      | `DEV_DATA_DIR`                    | 4681 |
-| Start Velora                     | `DEV_DATA_DIR`                    | 4680 |
-| Start Velora with `--real-rides` | `DATA_DIR` (`../../data`)         | 4680 |
+| How Velora runs               | Data folder                       | Port |
+| ----------------------------- | --------------------------------- | ---- |
+| `npm run dev`                 | `DEV_DATA_DIR` (`../../data-dev`) | 4681 |
+| `npm start`                   | `DEV_DATA_DIR`                    | 4681 |
+| `node src/launch.js`          | `DEV_DATA_DIR`                    | 4680 |
+| Start Velora (`--real-rides`) | `DATA_DIR` (`../../data`)         | 4680 |
 
-`PORT` overrides the port of `npm start` and Start Velora. Start Velora does not pass `--real-rides` yet. With it, Velora only starts when this repo and `../frontend` are on `develop` or `main` with no changed files.
+`PORT` overrides the port of `npm start` and Start Velora. Start Velora passes `--real-rides`, so it opens your real rides. With it, Velora only starts when this repo and `../frontend` are on `develop` or `main` with no changed files.
 
 ## Full local run
 
