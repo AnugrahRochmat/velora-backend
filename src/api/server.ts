@@ -69,7 +69,7 @@ async function addImports(server: FastifyInstance, options: ServerOptions): Prom
     results: options.resultStore,
     abandonAfterMs: options.abandonAfterMs,
     onProblem: (error) => {
-      server.log.error(error, 'The result of an import could not be saved.');
+      server.log.error(error, 'The result of an import could not be saved or deleted.');
     },
   });
   // Before the connections are cut, so that stopping Velora ends no import.

@@ -15,6 +15,11 @@ export const FAILURE_REASONS = [
   'not_saved',
 ] as const;
 
+export type FailureReason = (typeof FAILURE_REASONS)[number];
+
+/** Why the browser does not send a file: its reasons for not importing it. */
+export const NOT_SENT_REASONS = ['not_fit', 'unreachable', 'unreadable'] as const;
+
 export const IMPORT_STATUSES = ['looking', 'running', 'finished', 'stopped'] as const;
 
 export interface Import {
@@ -27,14 +32,14 @@ export interface Import {
   addedCount: number;
   newestAdded: { startedAt: string; distanceKm: number }[];
   skipped: { duplicates: number; tooShort: number };
-  failed: { name: string; reason: (typeof FAILURE_REASONS)[number] }[];
+  failed: { name: string; reason: FailureReason }[];
   ridesInVelora: number;
 }
 
 /** An import as Velora keeps it. The number of rides is counted when it is asked for. */
 export type ImportState = Omit<Import, 'ridesInVelora'>;
 
-export type Outcome = 'added' | 'duplicate' | 'not_saved';
+export type Outcome = 'added' | 'duplicate' | 'too_short' | 'not_saved';
 
 export function newImport(): ImportState {
   return {
@@ -58,6 +63,8 @@ export function isUnderWay({ status }: ImportState): boolean {
 export function countFile(state: ImportState, ride: Ride, name: string, outcome: Outcome): void {
   if (outcome === 'duplicate') {
     state.skipped.duplicates += 1;
+  } else if (outcome === 'too_short') {
+    state.skipped.tooShort += 1;
   } else if (outcome === 'not_saved') {
     state.failed.push({ name, reason: 'not_saved' });
   } else {

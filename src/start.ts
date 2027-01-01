@@ -29,6 +29,7 @@ import {
 import { prepareDataFolder } from './storage/data-folder.ts';
 import { DataTooNewError, openDatabase, type VeloraDatabase } from './storage/database.ts';
 import { createResultStore } from './storage/import-result.ts';
+import { createLogFile } from './storage/log-file.ts';
 import { createRideStore } from './storage/rides.ts';
 import { findAtAddress, type Occupant } from './system/address.ts';
 import { openBrowser } from './system/browser.ts';
@@ -109,7 +110,7 @@ function createServer(
 ): Promise<Server> {
   return buildServer({
     frontendDir: FRONTEND_DIR,
-    logger: { level: logLevel, file: path.join(dataDir, LOG_FILE_NAME) },
+    logger: { level: logLevel, stream: createLogFile(path.join(dataDir, LOG_FILE_NAME)) },
     port,
     rideStore: createRideStore(database, dataDir),
     resultStore: createResultStore(database),

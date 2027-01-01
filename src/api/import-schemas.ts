@@ -1,6 +1,11 @@
 import { Type } from 'typebox';
 
-import { FAILURE_REASONS, IMPORT_STATUSES, type Import } from '../logic/import.ts';
+import {
+  FAILURE_REASONS,
+  IMPORT_STATUSES,
+  NOT_SENT_REASONS,
+  type Import,
+} from '../logic/import.ts';
 
 const count = () => Type.Integer({ minimum: 0 });
 const orNull = <T extends Type.TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
@@ -95,6 +100,25 @@ export const importFileSchema = {
     404: UNKNOWN,
     409: errorAnswer('The import is not running.'),
     413: errorAnswer('The file is larger than 50 MB.'),
+  },
+};
+
+export const fileNotSentSchema = {
+  operationId: 'reportFileNotSent',
+  summary: 'A file the browser does not send',
+  description:
+    'Counted as read and listed in failed. nextName is left out for the last file, which ends the import.',
+  params,
+  body: closed({
+    name: Type.String({ minLength: 1 }),
+    reason: oneOf(NOT_SENT_REASONS),
+    nextName: Type.Optional(Type.String({ minLength: 1 })),
+  }),
+  response: {
+    200: importAnswer('The import after this file.'),
+    400: BAD_REQUEST,
+    404: UNKNOWN,
+    409: errorAnswer('The import is not running.'),
   },
 };
 

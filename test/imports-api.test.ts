@@ -83,7 +83,10 @@ describe('importing over the API', () => {
 
   it('adds each of several rides', async () => {
     const server = await startTestServer(makeTemporaryFolder());
-    const later = makeFitFile({ start: new Date(START.getTime() + 3_600_000) });
+    const later = makeFitFile({
+      start: new Date(START.getTime() + 3_600_000),
+      totals: { distanceKm: 30 },
+    });
     const id = await startRunning(server, 2);
 
     await send(server, id, 'name=a.fit&nextName=b.fit', rideFile);
@@ -99,6 +102,50 @@ describe('importing over the API', () => {
     const response = await found(server, id, { totalFiles: 0, folderCount: 1 });
 
     expect(response.json()).toMatchObject({ import: { status: 'finished', totalFiles: 0 } });
+  });
+});
+
+const notSent = (server: Server, id: string, payload: object) =>
+  server.inject({ method: 'POST', url: `/api/imports/${id}/files/not-sent`, payload });
+
+describe('a file the browser does not send', () => {
+  it.each(['not_fit', 'unreachable', 'unreadable'])('is listed as %s', async (reason) => {
+    const server = await startTestServer(makeTemporaryFolder());
+    const id = await startRunning(server, 2);
+
+    const halfway = await notSent(server, id, { name: 'a.fit', reason, nextName: 'b.fit' });
+    const done = await notSent(server, id, { name: 'b.fit', reason });
+
+    expect(halfway.statusCode).toBe(200);
+    expect(halfway.json()).toMatchObject({
+      import: { status: 'running', filesRead: 1, currentFileName: 'b.fit' },
+    });
+    expect(done.json()).toMatchObject({
+      import: {
+        status: 'finished',
+        filesRead: 2,
+        failed: [
+          { name: 'a.fit', reason },
+          { name: 'b.fit', reason },
+        ],
+      },
+    });
+  });
+
+  it('is refused with 404, 409 or 400 as the request is wrong', async () => {
+    const server = await startTestServer(makeTemporaryFolder());
+    const file = { name: 'a.fit', reason: 'unreachable' };
+
+    const unknown = await notSent(server, UNKNOWN_ID, file);
+    const { id } = await start(server);
+    const notListed = await notSent(server, id, file);
+    await found(server, id, { totalFiles: 1, folderCount: 0, firstName: 'a.fit' });
+    const wrongReason = await notSent(server, id, { name: 'a.fit', reason: 'not_saved' });
+    await notSent(server, id, file);
+    const ended = await notSent(server, id, file);
+
+    const answers = [unknown, notListed, wrongReason, ended];
+    expect(answers.map((answer) => answer.statusCode)).toStrictEqual([404, 409, 400, 409]);
   });
 });
 

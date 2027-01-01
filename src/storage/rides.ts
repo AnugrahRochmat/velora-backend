@@ -1,7 +1,7 @@
 import type { RideStore } from '../logic/import-session.ts';
 import type { Ride } from '../logic/ride.ts';
 import type { VeloraDatabase } from './database.ts';
-import { saveOriginal } from './original-files.ts';
+import { cleanUpAfter, removeOriginal, saveOriginal } from './original-files.ts';
 
 const INSERT_RIDE = `INSERT INTO rides (
   started_at, distance_km, riding_seconds, total_seconds, avg_speed_kmh,
@@ -39,7 +39,18 @@ export function createRideStore(database: VeloraDatabase, dataDir: string): Ride
     hasRideStartingAt: (startedAt) => findByStart.get(startedAt) !== undefined,
     saveRide(ride, original, sourceFileName) {
       // The file first: a saved ride always has its original.
-      insert(ride, sourceFileName, saveOriginal(dataDir, ride.startedAt, original));
+      const originalFile = saveOriginal(dataDir, ride.startedAt, original);
+      try {
+        insert(ride, sourceFileName, originalFile);
+      } catch (error) {
+        cleanUpAfter(error, () => {
+          // The name comes from the start: a saved ride with it uses this file.
+          if (findByStart.get(ride.startedAt) === undefined) {
+            removeOriginal(dataDir, originalFile);
+          }
+        });
+        throw error;
+      }
     },
   };
 }

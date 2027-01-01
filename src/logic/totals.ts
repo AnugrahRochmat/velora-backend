@@ -13,6 +13,11 @@ export function ridingSecondsBetween(from: number, to: number, pauses: Pause[]):
   return to - from - paused;
 }
 
+/** When a ride has distance, a 0 in the file for its speed or a time counts as missing. */
+export function fileTotal(total: number | undefined, distance: number): number | undefined {
+  return total === 0 && distance > 0 ? undefined : total;
+}
+
 export function totalSeconds({ readings }: Recording): number {
   return readings.at(-1)?.secondsFromStart ?? 0;
 }
@@ -59,9 +64,10 @@ export function averageSpeed(
   riding: number,
 ): number | null {
   const hasSpeed = readings.some((reading) => reading.speedKmh !== null);
+  const total = fileTotal(totals.speedKmh, distance);
   // AC-10: a total of 0 without any speed reading says nothing was measured.
-  if (totals.speedKmh !== undefined && (totals.speedKmh > 0 || hasSpeed)) {
-    return totals.speedKmh;
+  if (total !== undefined && (total > 0 || hasSpeed)) {
+    return total;
   }
   return distance > 0 && riding > 0 ? distance / (riding / SECONDS_PER_HOUR) : null;
 }
