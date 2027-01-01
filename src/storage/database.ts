@@ -2,6 +2,8 @@ import Database from 'better-sqlite3';
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+import { DATABASE_LOCK_WAIT_MS } from '../config.ts';
+
 export const DATABASE_FILE_NAME = 'velora.db';
 
 /**
@@ -65,6 +67,8 @@ export function openDatabase(dataDir: string, steps: string[] = SCHEMA_STEPS): V
     database.pragma('synchronous = FULL');
     database.pragma('foreign_keys = ON');
     upgrade(database, dataDir, version, steps);
+    // Only from here: before it no page is waiting, and an upgrade may wait longer.
+    database.pragma(`busy_timeout = ${String(DATABASE_LOCK_WAIT_MS)}`);
     return database;
   } catch (error) {
     database.close();

@@ -11,6 +11,9 @@ export const LOG_FILE_NAME = 'velora.log';
 export const ABANDONED_IMPORT_MS = 6000;
 // How soon the browser is told to reconnect, well within the time above.
 export const RECONNECT_AFTER_MS = 1000;
+// How long a write waits while another program holds the database. Nothing else is answered
+// meanwhile, the screens give up after 3 s, and one request may write twice.
+export const DATABASE_LOCK_WAIT_MS = 500;
 // How long a start waits for whatever is at its address to answer.
 export const ASK_ADDRESS_TIMEOUT_MS = 3000;
 // AC-3: a second start closes its window by itself.

@@ -1,12 +1,13 @@
 // What happens when the database or the log cannot be written, as on a full disk.
+import Database from 'better-sqlite3';
 import { mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { buildServer } from '../src/api/server.ts';
 import { ABANDONED_IMPORT_MS } from '../src/config.ts';
 import type { Import } from '../src/logic/import.ts';
-import { openDatabase } from '../src/storage/database.ts';
+import { DATABASE_FILE_NAME, openDatabase } from '../src/storage/database.ts';
 import { createResultStore } from '../src/storage/import-result.ts';
 import { createLogFile } from '../src/storage/log-file.ts';
 import { createRideStore } from '../src/storage/rides.ts';
@@ -47,7 +48,7 @@ async function startServer(dataDir = makeTemporaryFolder()) {
     return { id, startStatus: started.statusCode, ended: ended.json<{ import: Import }>().import };
   };
   const refuseWrites = (refuse = true) => database.pragma(`query_only = ${refuse ? 'ON' : 'OFF'}`);
-  return { dataDir, post, current, importOne, refuseWrites, stop };
+  return { dataDir, post, send, current, importOne, refuseWrites, stop };
 }
 
 const ride = (day: number) =>
@@ -118,6 +119,52 @@ describe('when the database refuses every write', () => {
     expect(await later.current()).toMatchObject({ id });
     await later.stop();
   });
+});
+
+// The screens ask whether Velora runs and give up after 3 s. While a write waits
+// for a lock nothing is answered, so each request must be well within that.
+const SCREENS_GIVE_UP_MS = 3000;
+
+/** Takes the write lock, as another program would, until the test ends. */
+function lockDatabase(dataDir: string): void {
+  const other = new Database(path.join(dataDir, DATABASE_FILE_NAME));
+  other.exec('BEGIN IMMEDIATE');
+  onTestFinished(() => {
+    other.close();
+  });
+}
+
+async function timed<T>(request: () => Promise<T>) {
+  const from = performance.now();
+  const answer = await request();
+  return { answer, ms: performance.now() - from };
+}
+
+describe('when another program holds the database', () => {
+  it('no request of an import keeps Velora busy as long as the screens wait', async () => {
+    const velora = await startServer();
+    const earlier = await velora.importOne(ride(1));
+    await velora.post(`/api/imports/${earlier.id}/seen`);
+    lockDatabase(velora.dataDir);
+
+    const started = await timed(() => velora.post('/api/imports'));
+    const { id } = started.answer.json<{ import: Import }>().import;
+    await velora.post(`/api/imports/${id}/found`, {
+      totalFiles: 1,
+      folderCount: 0,
+      firstName: 'a.fit',
+    });
+    // Two writes in a row: the ride, then the result.
+    const sent = await timed(() => velora.send(id, ride(2)));
+    const seen = await timed(() => velora.post(`/api/imports/${id}/seen`));
+
+    expect(sent.answer.json()).toMatchObject({
+      import: { status: 'finished', failed: [{ name: 'a.fit', reason: 'not_saved' }] },
+    });
+    expect([started.answer.statusCode, seen.answer.statusCode]).toStrictEqual([201, 200]);
+    expect(Math.max(started.ms, sent.ms, seen.ms)).toBeLessThan(SCREENS_GIVE_UP_MS);
+    await velora.stop();
+  }, 30_000);
 });
 
 describe('the log file', () => {
