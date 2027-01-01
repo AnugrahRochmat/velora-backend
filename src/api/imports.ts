@@ -14,6 +14,7 @@ import {
   importFileSchema,
   seenImportSchema,
   startImportSchema,
+  stopImportSchema,
 } from './import-schemas.ts';
 
 export const importRoutes: FastifyPluginAsyncTypebox<{ session: ImportSession }> = async (
@@ -37,6 +38,10 @@ export const importRoutes: FastifyPluginAsyncTypebox<{ session: ImportSession }>
       void reply.send({ import: session.notSent(request.params.id, request.body) });
     },
   );
+
+  server.post('/api/imports/:id/stop', { schema: stopImportSchema }, (request, reply) => {
+    void reply.send({ import: session.stop(request.params.id) });
+  });
 
   await server.register(resultRoutes, { session });
   await server.register(connectionRoute, { session });

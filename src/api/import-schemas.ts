@@ -144,6 +144,18 @@ export const getImportSchema = {
   },
 };
 
+export const stopImportSchema = {
+  operationId: 'stopImport',
+  summary: 'Stop an import',
+  description:
+    'No body. Also while looking for files. Rides already added stay; files not read are totalFiles minus filesRead. An import that has ended is not changed.',
+  params,
+  response: {
+    200: importAnswer('The import: stopped, or finished if it ended first.'),
+    404: UNKNOWN,
+  },
+};
+
 export const seenImportSchema = {
   operationId: 'markImportSeen',
   summary: 'The result has been shown',
