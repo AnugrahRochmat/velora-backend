@@ -63,7 +63,7 @@ export type ImportSession = ReturnType<typeof createImportSession>;
 export function createImportSession(needs: ImportSessionNeeds) {
   const { rides, results, abandonAfterMs, onProblem } = needs;
   const latest = createLatestImport({ results, onProblem, countRides: () => rides.countRides() });
-  const { tab, settle } = createEnding(latest, abandonAfterMs);
+  const { tab, settle, stopImport } = createEnding(latest, abandonAfterMs);
 
   return {
     start(): Import {
@@ -102,7 +102,7 @@ export function createImportSession(needs: ImportSessionNeeds) {
       return latest.underWay()?.id === id ? tab.connect(end) : undefined;
     },
 
-    ...resultQueries(latest),
+    ...panelRequests(latest, stopImport),
 
     /** Velora is stopping: that ends no import (AC-4). */
     close(): void {
@@ -111,24 +111,30 @@ export function createImportSession(needs: ImportSessionNeeds) {
   };
 }
 
-/** What the panel asks about a result. */
-function resultQueries(latest: ReturnType<typeof createLatestImport>) {
+/** What the panel asks of an import. Any tab may, not only the one that sends the files. */
+function panelRequests(
+  latest: ReturnType<typeof createLatestImport>,
+  stopImport: (state: ImportState) => void,
+) {
   return {
+    stop(id: string): Import {
+      const state = latest.find(id);
+      stopImport(state);
+      return latest.view(state);
+    },
     current: (): Import | null => latest.current(),
     get: (id: string): Import => latest.view(latest.find(id)),
     seen: (id: string): Import => latest.seen(id),
   };
 }
 
-/** An import ends with its last file, or when its tab is gone. */
+/** An import ends with its last file, when it is stopped, or when its tab is gone. */
 function createEnding(latest: ReturnType<typeof createLatestImport>, abandonAfterMs: number) {
   const tab = createTabWatch(abandonAfterMs, () => {
-    // AC-13. What the import added stays.
+    // AC-13
     const state = latest.underWay();
     if (state) {
-      state.status = 'stopped';
-      state.currentFileName = null;
-      settle(state);
+      stopImport(state);
     }
   });
   const settle = (state: ImportState): void => {
@@ -137,7 +143,15 @@ function createEnding(latest: ReturnType<typeof createLatestImport>, abandonAfte
       latest.keepEnded(state);
     }
   };
-  return { tab, settle };
+  /** What the import added stays (AC-5, AC-13). An ended one is left as it is. */
+  const stopImport = (state: ImportState): void => {
+    if (isUnderWay(state)) {
+      state.status = 'stopped';
+      state.currentFileName = null;
+      settle(state);
+    }
+  };
+  return { tab, settle, stopImport };
 }
 
 async function tryToRead(file: SentFile, report: ProblemReport): Promise<Ride | FailureReason> {
