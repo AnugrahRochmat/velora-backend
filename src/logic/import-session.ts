@@ -1,11 +1,23 @@
 // The one import of the moment: what each step of the importing tab does to it.
 // While it runs it lives in memory only.
+import { checkFile, FileNotImported } from './file-reasons.ts';
 import { ImportRefused } from './import-refused.ts';
-import { countFile, isUnderWay, type Import, type ImportState, type Outcome } from './import.ts';
+import {
+  countFile,
+  isUnderWay,
+  type FailureReason,
+  type Import,
+  type ImportState,
+  type NOT_SENT_REASONS,
+  type Outcome,
+} from './import.ts';
 import { createLatestImport, type ResultStore } from './latest-import.ts';
 import { readRide } from './read-fit-file.ts';
 import type { Ride } from './ride.ts';
 import { createTabWatch, type EndConnection } from './tab-watch.ts';
+
+/** AC-15: a shorter recording is not added. */
+const SHORTEST_RIDE_KM = 1;
 
 /** What an import needs from storage for its rides. */
 export interface RideStore {
@@ -26,6 +38,13 @@ export interface SentFile {
   /** Left out for the last file, which ends the import. */
   nextName?: string | undefined;
   bytes: Buffer;
+}
+
+export interface UnsentFile {
+  name: string;
+  reason: (typeof NOT_SENT_REASONS)[number];
+  /** Left out for the last file, which ends the import. */
+  nextName?: string | undefined;
 }
 
 /** Told about a file that did not go in, so that the reason can be logged. */
@@ -62,11 +81,18 @@ export function createImportSession(needs: ImportSessionNeeds) {
 
     async importFile(id: string, file: SentFile, report: ProblemReport): Promise<Import> {
       checkRunning(latest.find(id));
-      const ride = await tryToRead(file, report);
+      const read = await tryToRead(file, report);
       // Asked again: reading takes a moment, in which the import can change.
       const state = latest.find(id);
       checkRunning(state);
-      addFile(rides, state, { file, ride, report });
+      addFile(rides, state, { file, read, report });
+      settle(state);
+      return latest.view(state);
+    },
+
+    notSent(id: string, file: UnsentFile): Import {
+      const state = latest.find(id);
+      addUnsentFile(state, file);
       settle(state);
       return latest.view(state);
     },
@@ -76,14 +102,21 @@ export function createImportSession(needs: ImportSessionNeeds) {
       return latest.underWay()?.id === id ? tab.connect(end) : undefined;
     },
 
-    current: (): Import | null => latest.current(),
-    get: (id: string): Import => latest.view(latest.find(id)),
-    seen: (id: string): Import => latest.seen(id),
+    ...resultQueries(latest),
 
     /** Velora is stopping: that ends no import (AC-4). */
     close(): void {
       tab.release();
     },
+  };
+}
+
+/** What the panel asks about a result. */
+function resultQueries(latest: ReturnType<typeof createLatestImport>) {
+  return {
+    current: (): Import | null => latest.current(),
+    get: (id: string): Import => latest.view(latest.find(id)),
+    seen: (id: string): Import => latest.seen(id),
   };
 }
 
@@ -107,12 +140,13 @@ function createEnding(latest: ReturnType<typeof createLatestImport>, abandonAfte
   return { tab, settle };
 }
 
-async function tryToRead(file: SentFile, report: ProblemReport): Promise<Ride | undefined> {
+async function tryToRead(file: SentFile, report: ProblemReport): Promise<Ride | FailureReason> {
   try {
+    checkFile(file.name, file.bytes);
     return await readRide(file.bytes);
   } catch (error) {
     report(error, file.name);
-    return undefined;
+    return error instanceof FileNotImported ? error.reason : 'unreadable';
   }
 }
 
@@ -131,22 +165,32 @@ function checkRunning(state: ImportState): void {
   }
 }
 
+function addUnsentFile(state: ImportState, { name, reason, nextName }: UnsentFile): void {
+  checkRunning(state);
+  state.failed.push({ name, reason });
+  finishFile(state, nextName);
+}
+
 interface ReadFile {
   file: SentFile;
-  /** Nothing when the file could not be read. */
-  ride: Ride | undefined;
+  /** The ride, or why there is none. */
+  read: Ride | FailureReason;
   report: ProblemReport;
 }
 
 /** Saves and counts the file, then goes on to the next. */
-function addFile(rides: RideStore, state: ImportState, { file, ride, report }: ReadFile): void {
-  if (ride) {
-    countFile(state, ride, file.name, keep(rides, ride, file, report));
+function addFile(rides: RideStore, state: ImportState, { file, read, report }: ReadFile): void {
+  if (typeof read === 'string') {
+    state.failed.push({ name: file.name, reason: read });
   } else {
-    state.failed.push({ name: file.name, reason: 'unreadable' });
+    countFile(state, read, file.name, keep(rides, read, file, report));
   }
+  finishFile(state, file.nextName);
+}
+
+function finishFile(state: ImportState, nextName: string | undefined): void {
   state.filesRead += 1;
-  moveOn(state, file.nextName);
+  moveOn(state, nextName);
 }
 
 /** To the next file, or to the end when there is none. */
@@ -155,7 +199,11 @@ function moveOn(state: ImportState, nextName: string | undefined): void {
   state.currentFileName = nextName ?? null;
 }
 
+/** The sport was checked when the file was read; then the length, then duplicates. */
 function keep(store: RideStore, ride: Ride, file: SentFile, report: ProblemReport): Outcome {
+  if (ride.distanceKm < SHORTEST_RIDE_KM) {
+    return 'too_short';
+  }
   try {
     // AC-7. Checked before saving, so the original of a saved ride is never overwritten.
     if (store.hasRideStartingAt(ride.startedAt)) {

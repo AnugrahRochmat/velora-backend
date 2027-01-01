@@ -19,7 +19,7 @@ export interface ResultStore {
 export interface LatestImportNeeds {
   results: ResultStore;
   countRides: () => number;
-  /** Told when an ended import could not be saved. */
+  /** Told when a result could not be saved or deleted. Neither stops anything. */
   onProblem: (error: unknown) => void;
 }
 
@@ -46,7 +46,7 @@ export function createLatestImport({ results, countRides, onProblem }: LatestImp
       if (underWay()) {
         throw new ImportRefused('already_running');
       }
-      results.deleteResult();
+      forgetSaved(results, onProblem);
       latest = { import: newImport(), isSeen: false };
       return latest.import;
     },
@@ -64,23 +64,51 @@ export function createLatestImport({ results, countRides, onProblem }: LatestImp
       const state = find(id);
       // A running import has no result to have seen.
       if (!isUnderWay(state)) {
-        results.saveResult({ import: state, isSeen: true });
-        latest = { import: state, isSeen: true };
+        latest = markSeen(results, state, onProblem);
       }
       return view(state);
     },
   };
 }
 
+/**
+ * A disk that refuses writes still lets an import start: each ride then says that
+ * it was not saved, and what to check.
+ */
+function forgetSaved(results: ResultStore, onProblem: LatestImportNeeds['onProblem']): void {
+  attempt(() => {
+    results.deleteResult();
+  }, onProblem);
+}
+
+/** If this fails, the result still shows until Velora stops. */
 function saveEnded(
   results: ResultStore,
   state: ImportState,
   onProblem: LatestImportNeeds['onProblem'],
 ): void {
-  try {
+  attempt(() => {
     results.saveResult({ import: state, isSeen: false });
+  }, onProblem);
+}
+
+/** Seen while Velora runs, even if the mark cannot be saved. */
+function markSeen(
+  results: ResultStore,
+  state: ImportState,
+  onProblem: LatestImportNeeds['onProblem'],
+): EndedImport {
+  const ended = { import: state, isSeen: true };
+  attempt(() => {
+    results.saveResult(ended);
+  }, onProblem);
+  return ended;
+}
+
+function attempt(write: () => void, onProblem: LatestImportNeeds['onProblem']): void {
+  try {
+    write();
   } catch (error) {
-    // The result still shows until Velora stops; the rides are saved already.
     onProblem(error);
   }
 }

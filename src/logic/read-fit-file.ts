@@ -1,6 +1,7 @@
 // The only place that knows the names fit-file-parser uses.
 import FitParser from 'fit-file-parser';
 
+import { FileNotImported, isRideSport } from './file-reasons.ts';
 import { rideFromRecording } from './ride-from-fit.ts';
 import type { Pause, RecordedReading, Recording, Ride } from './ride.ts';
 
@@ -11,7 +12,10 @@ type FitEvent = NonNullable<FitData['events']>[number];
 
 const METRES_PER_KM = 1000;
 
-/** The ride in a .fit file. Throws when the file cannot be read or holds no ride. */
+/**
+ * The ride in a .fit file. Throws FileNotImported when it holds none, and any other
+ * error when it cannot be read.
+ */
 export async function readRide(file: Buffer): Promise<Ride> {
   // force: false checks the file's checksum, so a damaged file is not taken.
   const parser = new FitParser({ force: false, lengthUnit: 'm', speedUnit: 'km/h' });
@@ -22,8 +26,9 @@ export async function readRide(file: Buffer): Promise<Ride> {
   return rideFromRecording(toRecording(data));
 }
 
-function toRecording({ sessions = [], records = [], events = [] }: FitData): Recording {
-  const session = sessions.find((each) => each.sport === 'cycling') ?? sessions[0];
+function toRecording(data: FitData): Recording {
+  const { records = [], events = [] } = data;
+  const session = rideSession(data);
   const startedAt = startOf(session, records);
   const secondsFromStart = secondsSince(startedAt);
   const readings = records.map((record) => toReading(record, secondsFromStart(record.timestamp)));
@@ -36,10 +41,31 @@ function toRecording({ sessions = [], records = [], events = [] }: FitData): Rec
   };
 }
 
+/**
+ * The session that gives the totals: the first cycling one, else the first of a ride.
+ * Refuses another kind of file and another sport, before anything else is asked.
+ */
+function rideSession({ file_ids: ids = [], sessions = [] }: FitData): FitSession | undefined {
+  checkIsActivity(ids[0]?.['type']);
+  const isRide = (each: FitSession) => isRideSport(each.sport, each.sub_sport);
+  const session = sessions.find((each) => each.sport === 'cycling') ?? sessions.find(isRide);
+  if (!session && sessions.length > 0) {
+    throw new FileNotImported('not_a_ride');
+  }
+  return session;
+}
+
+/** A route or a settings file has no recorded activity. */
+function checkIsActivity(fileType: unknown): void {
+  if (fileType !== undefined && fileType !== 'activity') {
+    throw new FileNotImported('no_ride');
+  }
+}
+
 function startOf(session: FitSession | undefined, records: FitRecord[]): Date {
   const startedAt = toDate(session?.start_time) ?? toDate(records[0]?.timestamp);
   if (!startedAt) {
-    throw new Error('The file has no ride in it.');
+    throw new FileNotImported('no_ride', 'The file has no ride in it.');
   }
   return startedAt;
 }

@@ -15,6 +15,7 @@ import {
 import { prepareDataFolder } from './storage/data-folder.ts';
 import { openDatabase } from './storage/database.ts';
 import { createResultStore } from './storage/import-result.ts';
+import { createLogFile } from './storage/log-file.ts';
 import { createRideStore } from './storage/rides.ts';
 
 loadEnvFile();
@@ -27,7 +28,7 @@ const logFile = path.join(dataDir, LOG_FILE_NAME);
 const database = openDatabase(dataDir);
 const server = await buildServer({
   frontendDir: FRONTEND_DIR,
-  logger: { level: logLevel, file: logFile },
+  logger: { level: logLevel, stream: createLogFile(logFile) },
   // The development port is fixed, because the frontend's dev server forwards to it.
   port: DEV_PORT,
   rideStore: createRideStore(database, dataDir),

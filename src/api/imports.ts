@@ -8,6 +8,7 @@ import type { ImportSession } from '../logic/import-session.ts';
 import {
   connectionSchema,
   currentImportSchema,
+  fileNotSentSchema,
   foundFilesSchema,
   getImportSchema,
   importFileSchema,
@@ -26,6 +27,16 @@ export const importRoutes: FastifyPluginAsyncTypebox<{ session: ImportSession }>
   server.post('/api/imports/:id/found', { schema: foundFilesSchema }, (request, reply) => {
     void reply.send({ import: session.found(request.params.id, request.body) });
   });
+
+  server.post(
+    '/api/imports/:id/files/not-sent',
+    { schema: fileNotSentSchema },
+    (request, reply) => {
+      const { name, reason } = request.body;
+      request.log.warn({ fileName: name, reason }, 'A file was not sent.');
+      void reply.send({ import: session.notSent(request.params.id, request.body) });
+    },
+  );
 
   await server.register(resultRoutes, { session });
   await server.register(connectionRoute, { session });

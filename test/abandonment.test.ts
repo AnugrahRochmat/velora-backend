@@ -22,7 +22,11 @@ function runningImport(results = memoryResults(), onProblem = vi.fn()) {
   const { id } = session.start();
   session.found(id, { totalFiles: 2, folderCount: 0, firstName: 'a.fit' });
   const send = (name: string, nextName?: string) =>
-    session.importFile(id, { name, nextName, bytes: makeFitFile({}) }, () => undefined);
+    session.importFile(
+      id,
+      { name, nextName, bytes: makeFitFile({ totals: { distanceKm: 20 } }) },
+      () => undefined,
+    );
   return { session, id, send };
 }
 
