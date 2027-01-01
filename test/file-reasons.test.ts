@@ -11,6 +11,8 @@ const FITNESS_EQUIPMENT = 4;
 const TRAINING = 10;
 const WALKING = 11;
 const E_BIKING = 21;
+const UNKNOWN_SPORT = 200;
+const ALL_SPORTS = 254;
 const SPIN = 5;
 const INDOOR_CYCLING = 6;
 const SETTINGS_FILE = 2;
@@ -100,6 +102,8 @@ describe('what counts as a ride', () => {
     ['no sport', { sport: null }],
     ['indoor cycling', { sport: FITNESS_EQUIPMENT, subSport: INDOOR_CYCLING }],
     ['a spin class', { sport: FITNESS_EQUIPMENT, subSport: SPIN }],
+    ['a sport number the FIT library does not know', { sport: UNKNOWN_SPORT }],
+    ['a sport only named "all"', { sport: ALL_SPORTS }],
     ['readings without a session', { totals: null, readings: everySecond(2, { distanceKm: 5 }) }],
   ])('%s is added', async (_situation, changes) => {
     const view = await importFiles([['a.fit', ride(changes)]]);
@@ -117,6 +121,29 @@ describe('a recording under 1 km (AC-15)', () => {
     expect(view).toMatchObject({ addedCount: 0, failed: [] });
     expect(view.skipped).toStrictEqual({ duplicates: 0, tooShort: 1 });
     expect(store.startTimes).toHaveLength(0);
+  });
+
+  it('is skipped also with a sport number the FIT library does not know', async () => {
+    const view = await importFiles([['a.fit', ofKm(0.5, { sport: UNKNOWN_SPORT })]]);
+
+    expect(view.skipped).toStrictEqual({ duplicates: 0, tooShort: 1 });
+  });
+
+  it('is not one whose total is 0 while its readings show more', async () => {
+    const readings = [
+      { at: 0, distanceKm: 0 },
+      { at: 60, distanceKm: 20 },
+    ];
+
+    const view = await importFiles([['a.fit', ofKm(0, { readings })]]);
+
+    expect(view).toMatchObject({ addedCount: 1, newestAdded: [{ distanceKm: 20 }] });
+  });
+
+  it('is one with a total of 0 and no distance anywhere else', async () => {
+    const view = await importFiles([['a.fit', ofKm(0, { readings: everySecond(3) })]]);
+
+    expect(view.skipped).toStrictEqual({ duplicates: 0, tooShort: 1 });
   });
 
   it('is added at exactly 1 km', async () => {

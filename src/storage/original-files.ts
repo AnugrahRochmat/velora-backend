@@ -1,4 +1,12 @@
-import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 const FOLDER = 'originals';
@@ -14,13 +22,43 @@ export function saveOriginal(dataDir: string, startedAt: string, bytes: Buffer):
   const folder = path.join(dataDir, FOLDER);
   mkdirSync(folder, { recursive: true });
   const temporary = path.join(folder, `${name}.tmp`);
-  const file = openSync(temporary, 'w');
+  try {
+    writeAndFlush(temporary, bytes);
+    renameSync(temporary, path.join(folder, name));
+  } catch (error) {
+    cleanUpAfter(error, () => {
+      rmSync(temporary, { force: true });
+    });
+    throw error;
+  }
+  return `${FOLDER}/${name}`;
+}
+
+function writeAndFlush(filePath: string, bytes: Buffer): void {
+  const file = openSync(filePath, 'w');
   try {
     writeFileSync(file, bytes);
     fsyncSync(file);
   } finally {
     closeSync(file);
   }
-  renameSync(temporary, path.join(folder, name));
-  return `${FOLDER}/${name}`;
+}
+
+/** Takes the path that saveOriginal returned. */
+export function removeOriginal(dataDir: string, originalFile: string): void {
+  rmSync(path.join(dataDir, originalFile), { force: true });
+}
+
+/**
+ * Removes what a failed write left. The first error stays the one to report; a
+ * failure to clean up goes with it as its cause, so that the log has both.
+ */
+export function cleanUpAfter(error: unknown, cleanUp: () => void): void {
+  try {
+    cleanUp();
+  } catch (cleanUpError) {
+    if (error instanceof Error) {
+      error.cause ??= cleanUpError;
+    }
+  }
 }

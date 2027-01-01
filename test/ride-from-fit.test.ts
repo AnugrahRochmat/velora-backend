@@ -229,6 +229,44 @@ describe('totals the file lacks', () => {
     expect(ride.distanceKm).toBeCloseTo(1.112, 2);
   });
 
+  it.each([
+    [
+      'the distance of the last reading',
+      [{ at: 0 }, { at: 1800, distanceKm: 10, latitude: 0, longitude: 10 }],
+      10,
+    ],
+    [
+      'the way along the positions, without a reading that has a distance',
+      [
+        { at: 0, latitude: 0, longitude: 10 },
+        { at: 1800, latitude: 0.09, longitude: 10 },
+      ],
+      10.0075,
+    ],
+    [
+      '0, when the distance counter stays 0, whatever the positions say',
+      [
+        { at: 0, distanceKm: 0, latitude: 0, longitude: 10 },
+        { at: 1800, distanceKm: 0, latitude: 0.09, longitude: 10 },
+      ],
+      0,
+    ],
+    ['0, with no distance anywhere', [{ at: 0 }, { at: 1800 }], 0],
+  ])('reads a total distance of 0 as missing, and takes %s', async (_name, readings, km) => {
+    const ride = await rideFrom({ readings, totals: { distanceKm: 0, ridingSeconds: 1800 } });
+
+    expect(ride.distanceKm).toBeCloseTo(km, 2);
+  });
+
+  it('calculates a missing average speed from that same distance', async () => {
+    const ride = await rideFrom({
+      readings: [{ at: 0 }, { at: 1800, distanceKm: 10 }],
+      totals: { distanceKm: 0, ridingSeconds: 1800 },
+    });
+
+    expect(ride.averageSpeedKmh).toBeCloseTo(20, 2);
+  });
+
   it('counts only rises of at least 2 m as climbing', async () => {
     const heights = [100, 101, 100, 101, 102, 101, 110, 105, 108];
     const ride = await rideFrom({

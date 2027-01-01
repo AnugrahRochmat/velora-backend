@@ -6,7 +6,7 @@ import { averageSpeed, distanceKm, ridingSeconds, totalSeconds } from './totals.
 
 export function rideFromRecording(recording: Recording): Ride {
   const riding = recording.totals.ridingSeconds ?? ridingSeconds(recording);
-  const distance = recording.totals.distanceKm ?? distanceKm(recording.readings);
+  const distance = rideDistanceKm(recording);
   return {
     startedAt: toWholeSecond(recording.startedAt),
     distanceKm: distance,
@@ -18,6 +18,12 @@ export function rideFromRecording(recording: Recording): Ride {
     climbingM: climbing(recording),
     readings: withoutEmptySensors(recording.readings),
   };
+}
+
+/** A total distance of 0 counts as missing. */
+function rideDistanceKm({ totals, readings }: Recording): number {
+  const total = totals.distanceKm;
+  return total !== undefined && total > 0 ? total : distanceKm(readings);
 }
 
 function toWholeSecond(date: Date): string {

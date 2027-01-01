@@ -11,7 +11,7 @@ const DATA_LENGTH_AT = 4;
 const CHECKSUM_BYTES = 2;
 
 const CYCLING_SPORTS: unknown[] = ['cycling', 'e_biking'];
-const NO_PARTICULAR_SPORT: unknown[] = [undefined, 'generic'];
+const NO_PARTICULAR_SPORT: unknown[] = [undefined, 'generic', 'all'];
 const INDOOR_RIDES: unknown[] = ['indoor_cycling', 'spin'];
 
 export class FileNotImported extends Error {
@@ -49,11 +49,13 @@ function isCutShort(bytes: Buffer): boolean {
   );
 }
 
-/** Only a clearly different sport is refused. */
+/** Only a clearly different sport is refused (AC-8). */
 export function isRideSport(sport: unknown, subSport: unknown): boolean {
   return (
     CYCLING_SPORTS.includes(sport) ||
     NO_PARTICULAR_SPORT.includes(sport) ||
+    // The FIT library gives a sport it does not know as its bare number.
+    typeof sport === 'number' ||
     INDOOR_RIDES.includes(subSport)
   );
 }
