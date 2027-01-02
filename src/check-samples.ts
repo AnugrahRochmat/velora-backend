@@ -8,6 +8,8 @@ import path from 'node:path';
 
 import { ABANDONED_IMPORT_MS, BACKEND_DIR } from './config.ts';
 import { createImportSession } from './logic/import-session.ts';
+import { withoutLoneWrongReadings } from './logic/ride-shape.ts';
+import type { RideShape } from './logic/ride.ts';
 import { openDatabase, type VeloraDatabase } from './storage/database.ts';
 import { createResultStore } from './storage/import-result.ts';
 import { createRideStore } from './storage/rides.ts';
@@ -76,6 +78,24 @@ function wrongReadings({ records }: FileTotals, saved: Row): string[] {
   return Object.keys(counts).filter((name) => counts[name] !== saved[name]);
 }
 
+/** AC-4: a file with elevation has a shape of its whole height, with nothing left out. */
+function wrongShape({ records }: FileTotals, saved: Row[string] | undefined): string[] {
+  const heights = records
+    .map((record) => record.enhanced_altitude ?? record.altitude)
+    .filter(isNumber)
+    .map((altitudeM) => ({ altitudeM }));
+  const shape = JSON.parse(String(saved)) as RideShape | null;
+  if (heights.length === 0 || !shape) {
+    return heights.length === 0 && shape === null ? [] : ['shape'];
+  }
+  const values = heights.map((height) => height.altitudeM);
+  const relief = Math.max(...values) - Math.min(...values);
+  return [
+    ...(withoutLoneWrongReadings(heights).length < heights.length ? ['reading left out'] : []),
+    ...(isClose(shape.reliefM, { value: relief, tolerance: 0.1 }) ? [] : ['shape height']),
+  ];
+}
+
 const COUNT_SAVED = `SELECT COUNT(*) AS readings, COUNT(latitude) AS positions,
   COUNT(altitude_m) AS heights, COUNT(heart_rate_bpm) AS heart_rates,
   COUNT(cadence_rpm) AS cadences FROM readings WHERE ride_id = ?`;
@@ -97,7 +117,7 @@ async function compare(database: VeloraDatabase, fileName: string, bytes: Buffer
     wrong.push('started_at');
   }
   const counted = database.prepare<[number], Row>(COUNT_SAVED).get(Number(ride['id']));
-  return [...wrong, ...wrongReadings(file, counted ?? {})];
+  return [...wrong, ...wrongReadings(file, counted ?? {}), ...wrongShape(file, ride['shape'])];
 }
 
 async function checkSamples(dataDir: string): Promise<boolean> {

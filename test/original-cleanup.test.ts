@@ -41,6 +41,7 @@ const ride: Ride = {
   averageHeartRateBpm: null,
   averageCadenceRpm: null,
   climbingM: null,
+  shape: null,
   readings: [
     {
       secondsFromStart: 0,

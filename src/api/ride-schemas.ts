@@ -6,6 +6,27 @@ import { errorAnswer } from './schema-parts.ts';
 const notRecordedAsNull = <T extends Type.TSchema>(schema: T, description: string) =>
   Type.Union([schema, Type.Null()], { description: `${description} null: not recorded.` });
 
+const shapePoint = Type.Object(
+  {
+    distanceShare: Type.Number({
+      description: 'How far along the ride, from 0 to 1. Three decimals.',
+    }),
+    aboveLowestM: Type.Number({ description: 'Height above the lowest point. One decimal.' }),
+  },
+  { additionalProperties: false },
+);
+
+const shape = Type.Object(
+  {
+    reliefM: Type.Number({ description: 'Highest minus lowest point. One decimal.' }),
+    points: Type.Array(shapePoint, {
+      description: 'In order along the ride, from share 0 to share 1.',
+      minItems: 2,
+    }),
+  },
+  { additionalProperties: false },
+);
+
 export const rideSchema = Type.Object(
   {
     id: Type.Integer({ description: 'Identifies the ride, for its page address.' }),
@@ -16,6 +37,9 @@ export const rideSchema = Type.Object(
     averageHeartRateBpm: notRecordedAsNull(Type.Integer(), 'Average.'),
     averageCadenceRpm: notRecordedAsNull(Type.Integer(), 'Average.'),
     climbingM: notRecordedAsNull(Type.Integer(), 'Total ascent.'),
+    shape: Type.Union([shape, Type.Null()], {
+      description: 'Elevation along the distance. null: the ride has no elevation readings.',
+    }),
   },
   { $id: 'Ride', additionalProperties: false },
 );

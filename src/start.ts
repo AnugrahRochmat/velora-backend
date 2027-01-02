@@ -17,6 +17,7 @@ import {
   type Settings,
 } from './config.ts';
 import { isFinishedCode } from './logic/finished-code.ts';
+import { makeMissingShapes } from './logic/missing-shapes.ts';
 import {
   addressTaken,
   ALREADY_RUNNING,
@@ -68,7 +69,13 @@ export async function startVelora(): Promise<void> {
   if (!started.database) {
     return;
   }
-  started.server = await createServer(settings, started.database);
+  const rideStore = createRideStore(started.database, settings.dataDir);
+  const server = await createServer(settings, started.database, rideStore);
+  started.server = server;
+  // Before the first request, so that no list is ever without its shapes.
+  await makeMissingShapes(rideStore, (error, message) => {
+    server.log.warn(error, message);
+  });
   await serve(started.server, settings.port, address);
 }
 
@@ -107,12 +114,13 @@ function openData(dataDir: string): VeloraDatabase | undefined {
 function createServer(
   { dataDir, logLevel, port }: Settings,
   database: VeloraDatabase,
+  rideStore: ReturnType<typeof createRideStore>,
 ): Promise<Server> {
   return buildServer({
     frontendDir: FRONTEND_DIR,
     logger: { level: logLevel, stream: createLogFile(path.join(dataDir, LOG_FILE_NAME)) },
     port,
-    rideStore: createRideStore(database, dataDir),
+    rideStore,
     resultStore: createResultStore(database),
     abandonAfterMs: ABANDONED_IMPORT_MS,
   });

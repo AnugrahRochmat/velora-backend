@@ -1,6 +1,7 @@
 // The ride rules: what is taken from the file, what is calculated, what is not recorded.
 import { averageCadence, averageHeartRate, withoutEmptySensors } from './averages.ts';
 import { climbing } from './climbing.ts';
+import { rideShape } from './ride-shape.ts';
 import type { Recording, Ride } from './ride.ts';
 import { averageSpeed, distanceKm, fileTotal, ridingSeconds, totalSeconds } from './totals.ts';
 
@@ -16,6 +17,7 @@ export function rideFromRecording(recording: Recording): Ride {
     averageHeartRateBpm: averageHeartRate(recording),
     averageCadenceRpm: averageCadence(recording.readings),
     climbingM: climbing(recording),
+    shape: rideShape(recording, distance),
     readings: withoutEmptySensors(recording.readings),
   };
 }

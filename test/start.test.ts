@@ -1,11 +1,12 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import { createServer as createSilentServer, type Server } from 'node:net';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import * as texts from '../src/logic/window-texts.js';
-import { openDatabase } from '../src/storage/database.ts';
+import { openDatabase, SCHEMA_STEPS } from '../src/storage/database.ts';
+import { saveRideWithoutShape } from './helpers.ts';
 import { makeRepository, makeVeloraCopy, startCopy, type VeloraCopy } from './velora-copy.ts';
 
 const WAIT = { timeout: 15_000, interval: 50 };
@@ -137,13 +138,34 @@ describe('the data folder of a start', () => {
 
   it('says that the data was saved by a newer version', async () => {
     const copy = await makeVeloraCopy();
-    openDatabase(path.join(copy.root, 'data-dev'), ['SELECT 1', 'SELECT 1', 'SELECT 1']).close();
+    const newerSteps = [...SCHEMA_STEPS, 'SELECT 1'];
+    openDatabase(path.join(copy.root, 'data-dev'), newerSteps).close();
 
     const velora = startCopy(copy);
 
     expect(await velora.exitCode).toBe(1);
     expect(velora.output.window).toContain(texts.NEWER_DATA);
     expect(velora.output.opened).toStrictEqual([]);
+  });
+});
+
+describe('a start after the update', () => {
+  it('has made the missing shapes before it answers, and logs a missing original', async () => {
+    const copy = await makeVeloraCopy();
+    const dataDir = path.join(copy.root, 'data-dev');
+    const before = openDatabase(dataDir, SCHEMA_STEPS.slice(0, 2));
+    const ride = { startedAt: '2020-01-01T06:00:00Z', distanceKm: 10, originalFile: 'gone.fit' };
+    saveRideWithoutShape(before, ride, [
+      [0, 100],
+      [60, 110],
+    ]);
+    before.close();
+
+    await startAndWaitUntilRunning(copy);
+
+    const response = await fetch(`${copy.address}/api/rides`);
+    expect(await response.json()).toMatchObject({ rides: [{ shape: { reliefM: 10 } }] });
+    expect(readFileSync(path.join(dataDir, 'velora.log'), 'utf8')).toContain('gone.fit');
   });
 });
 
