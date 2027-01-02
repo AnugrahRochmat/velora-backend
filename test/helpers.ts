@@ -5,9 +5,33 @@ import { onTestFinished } from 'vitest';
 
 import { buildServer } from '../src/api/server.ts';
 import { ABANDONED_IMPORT_MS } from '../src/config.ts';
-import { openDatabase } from '../src/storage/database.ts';
+import { openDatabase, type VeloraDatabase } from '../src/storage/database.ts';
 import { createResultStore } from '../src/storage/import-result.ts';
 import { createRideStore } from '../src/storage/rides.ts';
+
+/**
+ * Saves a ride into a database of an older version, which the ride store no longer
+ * writes to: no shape, and readings only as the test gives them.
+ */
+export function saveRideWithoutShape(
+  database: VeloraDatabase,
+  ride: { startedAt: string; distanceKm: number; originalFile: string },
+  elevation: [secondsFromStart: number, altitudeM: number | null][] = [],
+): void {
+  const added = database
+    .prepare(
+      `INSERT INTO rides (started_at, distance_km, riding_seconds, total_seconds,
+        source_file_name, original_file, imported_at)
+      VALUES (@startedAt, @distanceKm, 3600, 3600, 'a.fit', @originalFile, @startedAt)`,
+    )
+    .run(ride);
+  const insert = database.prepare(
+    'INSERT INTO readings (ride_id, seconds_from_start, altitude_m) VALUES (?, ?, ?)',
+  );
+  for (const reading of elevation) {
+    insert.run(added.lastInsertRowid, ...reading);
+  }
+}
 
 export const START_PAGE = '<!doctype html><title>Invented start page</title>';
 

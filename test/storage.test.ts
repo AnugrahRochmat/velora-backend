@@ -7,7 +7,7 @@ import type { Ride } from '../src/logic/ride.ts';
 import { DataTooNewError, openDatabase, SCHEMA_STEPS } from '../src/storage/database.ts';
 import { createResultStore } from '../src/storage/import-result.ts';
 import { createRideStore } from '../src/storage/rides.ts';
-import { makeTemporaryFolder } from './helpers.ts';
+import { makeTemporaryFolder, saveRideWithoutShape } from './helpers.ts';
 
 const ride: Ride = {
   startedAt: '2020-01-01T06:00:00Z',
@@ -18,6 +18,7 @@ const ride: Ride = {
   averageHeartRateBpm: null,
   averageCadenceRpm: null,
   climbingM: null,
+  shape: null,
   readings: [
     {
       secondsFromStart: 0,
@@ -148,14 +149,14 @@ describe('the kept import result', () => {
   it('gets its table when the first version is upgraded, and the rides stay', () => {
     const dataDir = makeTemporaryFolder();
     const before = open(dataDir, SCHEMA_STEPS.slice(0, 1));
-    createRideStore(before, dataDir).saveRide(ride, Buffer.from('original'), 'a.fit');
+    saveRideWithoutShape(before, { ...ride, originalFile: 'originals/a.fit' });
     before.close();
 
     const database = open(dataDir);
 
     expect(createRideStore(database, dataDir).countRides()).toBe(1);
     expect(createResultStore(database).savedResult()).toBeUndefined();
-    expect(existsSync(path.join(dataDir, 'velora-before-v2.db'))).toBe(true);
+    expect(existsSync(path.join(dataDir, 'velora-before-v3.db'))).toBe(true);
   });
 });
 

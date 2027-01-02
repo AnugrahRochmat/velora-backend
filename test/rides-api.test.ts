@@ -17,6 +17,7 @@ const invented: Ride = {
   averageHeartRateBpm: 140,
   averageCadenceRpm: 80,
   climbingM: 100,
+  shape: null,
   readings: [],
 };
 
@@ -82,9 +83,26 @@ describe('GET /api/rides', () => {
           averageHeartRateBpm: 145,
           averageCadenceRpm: 81,
           climbingM: 110,
+          shape: null,
         },
       ],
     });
+  });
+
+  it('sends the shape that was saved with the ride (AC-4)', async () => {
+    const shape = {
+      reliefM: 28.5,
+      points: [
+        { distanceShare: 0, aboveLowestM: 4 },
+        { distanceShare: 0.523, aboveLowestM: 28.5 },
+        { distanceShare: 1, aboveLowestM: 0 },
+      ],
+    };
+    const server = await serverWith({ shape });
+
+    const response = await server.inject('/api/rides');
+
+    expect(response.json<{ rides: unknown[] }>().rides[0]).toMatchObject({ shape });
   });
 
   it('sends null for what was not recorded, never 0 (AC-3)', async () => {
@@ -102,6 +120,7 @@ describe('GET /api/rides', () => {
       averageHeartRateBpm: null,
       averageCadenceRpm: null,
       climbingM: null,
+      shape: null,
     });
   });
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 
 export const HOST = '127.0.0.1';
 export const DEV_PORT = 4681;
-export const API_VERSION = '0.3.0';
+export const API_VERSION = '0.4.0';
 // 50 MB: the largest file an import takes.
 export const LARGEST_FILE_BYTES = 52_428_800;
 export const LOG_FILE_NAME = 'velora.log';

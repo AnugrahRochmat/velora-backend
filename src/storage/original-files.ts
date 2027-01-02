@@ -7,6 +7,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const FOLDER = 'originals';
@@ -42,6 +43,11 @@ function writeAndFlush(filePath: string, bytes: Buffer): void {
   } finally {
     closeSync(file);
   }
+}
+
+/** Takes the path that saveOriginal returned. */
+export function readOriginal(dataDir: string, originalFile: string): Promise<Buffer> {
+  return readFile(path.join(dataDir, originalFile));
 }
 
 /** Takes the path that saveOriginal returned. */

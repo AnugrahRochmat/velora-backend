@@ -12,6 +12,7 @@ import {
   readSettings,
   readStartMode,
 } from './config.ts';
+import { makeMissingShapes } from './logic/missing-shapes.ts';
 import { prepareDataFolder } from './storage/data-folder.ts';
 import { openDatabase } from './storage/database.ts';
 import { createResultStore } from './storage/import-result.ts';
@@ -26,14 +27,18 @@ prepareDataFolder(dataDir, LOG_FILE_NAME);
 const logFile = path.join(dataDir, LOG_FILE_NAME);
 
 const database = openDatabase(dataDir);
+const rideStore = createRideStore(database, dataDir);
 const server = await buildServer({
   frontendDir: FRONTEND_DIR,
   logger: { level: logLevel, stream: createLogFile(logFile) },
   // The development port is fixed, because the frontend's dev server forwards to it.
   port: DEV_PORT,
-  rideStore: createRideStore(database, dataDir),
+  rideStore,
   resultStore: createResultStore(database),
   abandonAfterMs: ABANDONED_IMPORT_MS,
+});
+await makeMissingShapes(rideStore, (error, message) => {
+  server.log.warn(error, message);
 });
 await server.listen({ host: HOST, port: DEV_PORT });
 console.log(`Velora backend (development): http://${HOST}:${String(DEV_PORT)}`);

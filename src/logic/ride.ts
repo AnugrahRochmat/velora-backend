@@ -10,6 +10,13 @@ export interface Reading {
   cadenceRpm: number | null;
 }
 
+/** Elevation along the distance, as it is saved and sent. */
+export interface RideShape {
+  /** Highest minus lowest point, in metres. */
+  reliefM: number;
+  points: { distanceShare: number; aboveLowestM: number }[];
+}
+
 export interface Ride {
   /** UTC, whole seconds, such as 2020-01-01T06:00:00Z. Two rides never share it. */
   startedAt: string;
@@ -20,6 +27,8 @@ export interface Ride {
   averageHeartRateBpm: number | null;
   averageCadenceRpm: number | null;
   climbingM: number | null;
+  /** Null when the ride has no elevation readings. */
+  shape: RideShape | null;
   readings: Reading[];
 }
 

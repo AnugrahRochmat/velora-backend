@@ -42,6 +42,8 @@ export const SCHEMA_STEPS = [
     import_json TEXT NOT NULL,
     is_seen INTEGER NOT NULL
   );`,
+  // Empty: not made yet. The JSON null: the ride has no elevation readings.
+  `ALTER TABLE rides ADD COLUMN shape TEXT;`,
 ];
 
 export class DataTooNewError extends Error {

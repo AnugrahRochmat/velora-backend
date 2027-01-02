@@ -19,11 +19,13 @@ npm run dev
 
 `npm run dev` serves `http://127.0.0.1:4681`, restarts on changes, and serves `../frontend/dist` if it has been built. It accepts connections from this computer only.
 
+After an update, the first start may copy the database (`velora-before-v<number>.db`) and upgrade it. Rides saved before shapes existed get one then, from their kept original, before Velora answers.
+
 Settings are optional: copy `.env.example` to `.env` to change one. `.env` is git-ignored. Warnings and errors are written to `velora.log` in the data folder.
 
 ## Data folders
 
-The data folder holds the database (`velora.db`: the rides and the result of the last import), the original ride files (`originals/`) and `velora.log`.
+The data folder holds the database (`velora.db`: the rides, each with its shape, and the result of the last import), the original ride files (`originals/`) and `velora.log`.
 
 | How Velora runs               | Data folder                       | Port |
 | ----------------------------- | --------------------------------- | ---- |
