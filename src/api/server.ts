@@ -9,19 +9,23 @@ import Fastify, {
 import { API_VERSION } from '../config.ts';
 import { createImportSession, type RideStore } from '../logic/import-session.ts';
 import type { ResultStore } from '../logic/latest-import.ts';
+import type { ListedRides } from '../logic/ride-list.ts';
 import { handleError, sendBadRequest } from './errors.ts';
 import { addFrontend, opensStartPage, sendStartPage } from './frontend.ts';
 import { addHealthRoute } from './health.ts';
 import { addHostCheck } from './host-check.ts';
-import { errorSchema, importSchema } from './import-schemas.ts';
+import { importSchema } from './import-schemas.ts';
 import { importRoutes } from './imports.ts';
+import { rideSchema } from './ride-schemas.ts';
+import { rideRoutes } from './rides.ts';
+import { errorSchema } from './schema-parts.ts';
 
 export interface ServerOptions {
   frontendDir: string;
   logger: FastifyServerOptions['logger'];
   /** The port Velora is reached at, for the Host check. */
   port: number;
-  rideStore: RideStore;
+  rideStore: RideStore & ListedRides;
   resultStore: ResultStore;
   /** How long an import waits for its tab's connection, from config. */
   abandonAfterMs: number;
@@ -56,8 +60,10 @@ export async function buildServer(options: ServerOptions) {
   });
   server.addSchema(importSchema);
   server.addSchema(errorSchema);
+  server.addSchema(rideSchema);
   addHealthRoute(server);
   await addImports(server, options);
+  await server.register(rideRoutes, { rides: options.rideStore });
   await addFrontend(server, frontendDir);
 
   return server;

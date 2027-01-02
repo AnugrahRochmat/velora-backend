@@ -70,6 +70,17 @@ describe('importing over the API', () => {
     expect(readFileSync(path.join(originals, original))).toStrictEqual(rideFile);
   });
 
+  it('sends a distance of 22.45 km as 22.5, as the ride list does', async () => {
+    const server = await startTestServer(makeTemporaryFolder());
+    const halfway = makeFitFile({ totals: { distanceKm: 22.45, ridingSeconds: 3600 } });
+
+    const imported = await send(server, await startRunning(server), 'name=a.fit', halfway);
+    const listed = await server.inject('/api/rides');
+
+    expect(imported.json()).toMatchObject({ import: { newestAdded: [{ distanceKm: 22.5 }] } });
+    expect(listed.json()).toMatchObject({ rides: [{ distanceKm: 22.5 }] });
+  });
+
   it('skips the same ride in a later import, also under another name', async () => {
     const server = await startTestServer(makeTemporaryFolder());
     await send(server, await startRunning(server), 'name=a.fit', rideFile);

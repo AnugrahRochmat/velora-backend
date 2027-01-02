@@ -6,13 +6,11 @@ import {
   NOT_SENT_REASONS,
   type Import,
 } from '../logic/import.ts';
+import { closed, errorAnswer, orNull } from './schema-parts.ts';
 
 const count = () => Type.Integer({ minimum: 0 });
-const orNull = <T extends Type.TSchema>(schema: T) => Type.Union([schema, Type.Null()]);
 const oneOf = <T extends string>(values: readonly T[]) =>
   Type.Unsafe<T>({ type: 'string', enum: [...values] });
-const closed = <T extends Type.TProperties>(properties: T) =>
-  Type.Object(properties, { additionalProperties: false });
 
 export const importSchema = Type.Object(
   {
@@ -37,13 +35,6 @@ export const importSchema = Type.Object(
   { $id: 'Import', additionalProperties: false },
 );
 
-export const errorSchema = Type.Object(
-  { message: Type.String() },
-  { $id: 'Error', additionalProperties: false },
-);
-
-const errorAnswer = (description: string) =>
-  Type.Unsafe<{ message: string }>({ $ref: 'Error#', description });
 const importRef = () => Type.Unsafe<Import>({ $ref: 'Import#' });
 const importAnswer = (description: string) =>
   Type.Object({ import: importRef() }, { description, additionalProperties: false });
