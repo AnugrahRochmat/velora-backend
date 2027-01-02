@@ -2,6 +2,7 @@
 // one is saved, so after Velora stopped mid-import there is nothing to show (AC-4).
 import { ImportRefused } from './import-refused.ts';
 import { isUnderWay, newImport, type Import, type ImportState } from './import.ts';
+import { shownOneDecimal } from './shown-values.ts';
 
 export interface EndedImport {
   import: ImportState;
@@ -25,8 +26,7 @@ export interface LatestImportNeeds {
 
 export function createLatestImport({ results, countRides, onProblem }: LatestImportNeeds) {
   let latest: EndedImport | undefined = results.savedResult();
-  const view = (state: ImportState): Import =>
-    structuredClone({ ...state, ridesInVelora: countRides() });
+  const view = (state: ImportState): Import => importView(state, countRides());
   const find = (id: string): ImportState => {
     if (latest?.import.id !== id) {
       throw new ImportRefused('unknown');
@@ -69,6 +69,18 @@ export function createLatestImport({ results, countRides, onProblem }: LatestImp
       return view(state);
     },
   };
+}
+
+/**
+ * A copy to send. Distances are rounded here, not when they are saved, so that a
+ * result saved by an earlier version shows the same way.
+ */
+function importView(state: ImportState, ridesInVelora: number): Import {
+  const newestAdded = state.newestAdded.map((ride) => ({
+    ...ride,
+    distanceKm: shownOneDecimal(ride.distanceKm),
+  }));
+  return structuredClone({ ...state, newestAdded, ridesInVelora });
 }
 
 /**

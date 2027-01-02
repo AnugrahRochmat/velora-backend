@@ -1,4 +1,5 @@
 import type { RideStore } from '../logic/import-session.ts';
+import type { ListedRides, RideTotals } from '../logic/ride-list.ts';
 import type { Ride } from '../logic/ride.ts';
 import type { VeloraDatabase } from './database.ts';
 import { cleanUpAfter, removeOriginal, saveOriginal } from './original-files.ts';
@@ -19,9 +20,20 @@ const INSERT_READING = `INSERT INTO readings (
   @speedKmh, @heartRateBpm, @cadenceRpm
 )`;
 
-export function createRideStore(database: VeloraDatabase, dataDir: string): RideStore {
+// Starts are UTC texts of one shape, so their text order is their time order.
+const SELECT_RIDES_NEWEST_FIRST = `SELECT
+  id, started_at AS startedAt, distance_km AS distanceKm, riding_seconds AS ridingSeconds,
+  avg_speed_kmh AS averageSpeedKmh, avg_heart_rate_bpm AS averageHeartRateBpm,
+  avg_cadence_rpm AS averageCadenceRpm, climbing_m AS climbingM
+FROM rides ORDER BY started_at DESC`;
+
+export function createRideStore(
+  database: VeloraDatabase,
+  dataDir: string,
+): RideStore & ListedRides {
   const count = database.prepare('SELECT COUNT(*) FROM rides').pluck();
   const findByStart = database.prepare('SELECT 1 FROM rides WHERE started_at = ?');
+  const newestFirst = database.prepare<[], RideTotals>(SELECT_RIDES_NEWEST_FIRST);
   const insertRide = database.prepare(INSERT_RIDE);
   const insertReading = database.prepare(INSERT_READING);
   const insert = database.transaction(
@@ -36,6 +48,7 @@ export function createRideStore(database: VeloraDatabase, dataDir: string): Ride
   );
   return {
     countRides: () => Number(count.get()),
+    ridesNewestFirst: () => newestFirst.all(),
     hasRideStartingAt: (startedAt) => findByStart.get(startedAt) !== undefined,
     saveRide(ride, original, sourceFileName) {
       // The file first: a saved ride always has its original.

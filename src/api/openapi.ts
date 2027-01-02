@@ -1,10 +1,12 @@
 import { ABANDONED_IMPORT_MS } from '../config.ts';
 import type { RideStore } from '../logic/import-session.ts';
 import type { ResultStore } from '../logic/latest-import.ts';
+import type { ListedRides } from '../logic/ride-list.ts';
 import { buildServer } from './server.ts';
 
 // Describing the contract never reaches a ride.
-const NO_RIDES: RideStore = {
+const NO_RIDES: RideStore & ListedRides = {
+  ridesNewestFirst: () => [],
   countRides: () => 0,
   hasRideStartingAt: () => false,
   saveRide: () => undefined,
